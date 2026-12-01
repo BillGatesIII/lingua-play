@@ -479,16 +479,40 @@ describe('pages smoke & Spanish UI rendering', () => {
     }
   });
 
-  it('renders Recipe Lab with a realistic measured liquid readout and a 6-item pantry', () => {
-    const root = document.createElement('main');
-    document.body.append(root);
-    recipePage({ root, refresh: () => {} });
+  it('renders Recipe Lab with a realistic measured liquid readout, 6-item pantry, and clean empty cancellation', () => {
+    vi.useFakeTimers();
+    const speak = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const root = document.createElement('main');
+      document.body.append(root);
+      recipePage({ root, refresh: () => {} });
 
-    const readout = root.querySelector('.jug-readout')?.textContent ?? '';
-    expect(readout).toMatch(/0 tazas de /);
-    expect(readout).not.toContain('taza(s)');
-    expect(root.querySelector('.jug-controls__title')?.textContent).toMatch(/Medir /);
-    expect(root.querySelectorAll('.ing-btn')).toHaveLength(6);
+      const readout = root.querySelector('.jug-readout')?.textContent ?? '';
+      expect(readout).toMatch(/0 tazas de /);
+      expect(readout).not.toContain('taza(s)');
+      expect(root.querySelector('.jug-controls__title')?.textContent).toMatch(/Medir /);
+      expect(root.querySelectorAll('.ing-btn')).toHaveLength(6);
+
+      // Pouring a scoop then immediately clicking Vaciar cancels the stale coalesced speech
+      root.querySelector<HTMLButtonElement>('[data-focus="scoop-2"]')?.click();
+      expect(root.querySelector('.jug-readout')?.textContent).toContain('½ taza de ');
+      root.querySelector<HTMLButtonElement>('[data-focus="empty-jug"]')?.click();
+      vi.advanceTimersByTime(500);
+      expect(speak).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+      vi.useRealTimers();
+    }
   });
 
   it('animates landing icons subtly one at a time and cleans up timers', () => {

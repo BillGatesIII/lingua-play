@@ -68,7 +68,6 @@ export const VERBS: readonly CookVerb[] = [
 export interface Dish {
   emoji: string;
   name: Bi;
-  color: string;
   liquid: LiquidId;
   ingredientIds: readonly string[];
   verbs: readonly VerbId[];
@@ -81,7 +80,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🍲',
     name: { es: 'sopa de verduras', en: 'vegetable soup' },
-    color: '#ff924c',
     liquid: 'broth',
     ingredientIds: ['carrot', 'tomato', 'corn', 'mushroom'],
     verbs: ['stir'],
@@ -91,7 +89,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🥤',
     name: { es: 'batido de frutas', en: 'fruit smoothie' },
-    color: '#b388ff',
     liquid: 'milk',
     ingredientIds: ['strawberry', 'banana', 'honey'],
     verbs: ['stir', 'chill'],
@@ -100,7 +97,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🍕',
     name: { es: 'pizza casera', en: 'homemade pizza' },
-    color: '#ffd23f',
     liquid: 'tomato-sauce',
     ingredientIds: ['cheese', 'mushroom', 'corn'],
     verbs: ['bake'],
@@ -109,7 +105,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🥗',
     name: { es: 'ensalada fresca', en: 'fresh salad' },
-    color: '#52b788',
     liquid: 'dressing',
     ingredientIds: ['lettuce', 'tomato', 'carrot', 'corn'],
     verbs: ['slice', 'stir'],
@@ -118,7 +113,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🧁',
     name: { es: 'magdalena dulce', en: 'sweet cupcake' },
-    color: '#ff7eb6',
     liquid: 'milk',
     ingredientIds: ['egg', 'cocoa', 'honey', 'strawberry'],
     verbs: ['bake'],
@@ -127,7 +121,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🥞',
     name: { es: 'tortitas caseras', en: 'homemade pancakes' },
-    color: '#f4a261',
     liquid: 'milk',
     ingredientIds: ['egg', 'banana', 'honey', 'strawberry'],
     verbs: ['stir', 'bake'],
@@ -137,7 +130,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🍛',
     name: { es: 'curry de verduras', en: 'veggie curry' },
-    color: '#e76f51',
     liquid: 'coconut-milk',
     ingredientIds: ['carrot', 'tomato', 'corn', 'mushroom'],
     verbs: ['stir'],
@@ -147,7 +139,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🎂',
     name: { es: 'tarta de fiesta', en: 'party cake' },
-    color: '#c77dff',
     liquid: 'cream',
     ingredientIds: ['egg', 'strawberry', 'cocoa', 'honey'],
     verbs: ['bake'],
@@ -156,7 +147,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🍜',
     name: { es: 'fideos con verduras', en: 'veggie noodles' },
-    color: '#ff9f1c',
     liquid: 'broth',
     ingredientIds: ['carrot', 'mushroom', 'egg', 'corn'],
     verbs: ['stir'],
@@ -166,7 +156,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🍨',
     name: { es: 'helado cremoso', en: 'creamy ice cream' },
-    color: '#72efdd',
     liquid: 'cream',
     ingredientIds: ['strawberry', 'cocoa', 'banana', 'honey', 'lemon'],
     verbs: ['chill'],
@@ -176,7 +165,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🥧',
     name: { es: 'pastel de frutas', en: 'fruit pie' },
-    color: '#f7b267',
     liquid: 'juice',
     ingredientIds: ['strawberry', 'lemon', 'honey', 'egg'],
     verbs: ['bake'],
@@ -185,7 +173,6 @@ export const DISHES: readonly Dish[] = [
   {
     emoji: '🌮',
     name: { es: 'taco crujiente', en: 'crispy taco' },
-    color: '#90be6d',
     liquid: 'tomato-sauce',
     ingredientIds: ['cheese', 'lettuce', 'corn', 'tomato'],
     verbs: ['slice', 'stir'],
@@ -272,8 +259,14 @@ export function quartersText(q: number, lang: Lang): string {
     if (whole === 1) return lang === 'es' ? 'una taza entera' : 'one whole cup';
     return lang === 'es' ? `${whole} tazas` : `${whole} cups`;
   }
-  const wholePart = whole === 1 ? (lang === 'es' ? 'una taza' : 'one cup') : `${whole} ${lang === 'es' ? 'tazas' : 'cups'}`;
-  return lang === 'es' ? `${wholePart} y ${fracMap[rem].es}` : `${wholePart} and ${fracMap[rem].en}`;
+  const mixedEs: Record<number, string> = { 1: 'cuarto', 2: 'media', 3: 'tres cuartos' };
+  const mixedEn: Record<number, string> = { 1: 'a quarter', 2: 'a half', 3: 'three-quarter' };
+  if (lang === 'es') {
+    const wholePart = whole === 1 ? 'una taza' : `${whole} tazas`;
+    return `${wholePart} y ${mixedEs[rem]}`;
+  }
+  const wholeWord = whole === 1 ? 'one' : String(whole);
+  return `${wholeWord} and ${mixedEn[rem]} cups`;
 }
 
 export function quartersOfLiquid(q: number, liquid: Liquid, lang: Lang): string {
@@ -347,7 +340,7 @@ export function recipeSpeech(r: Recipe, lang: Lang, variant = 0): string {
     },
     {
       es: `¡Al mando de los fogones! Haz ${dishEs} con ${ings}, ${amt}, y luego ${r.verb.imperative.es}.`,
-      en: `Chef's special! Cook ${dishEn} with ${ings}, ${amt}, and then ${r.verb.imperative.en}.`,
+      en: `Chef's special! Prepare ${dishEn} with ${ings}, ${amt}, and then ${r.verb.imperative.en}.`,
     },
   ];
   return single[wrapIdx(variant, single.length)][lang];

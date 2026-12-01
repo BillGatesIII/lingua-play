@@ -353,9 +353,54 @@ describe('voice & speech bubble', () => {
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('Two apples!');
 
+    // Wait for the fallback bubble to finish hiding before hover can take over
+    vi.advanceTimersByTime(2000);
     speakEnglish('Orange', { mode: 'hover', role: 'vocab' });
     expect(synth.speak).toHaveBeenCalledTimes(2);
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
+  });
+
+  it('handles muted mode end-to-end (coalesced steps show bubble, priority bubble protected from hover, and sync throw falls back on click)', () => {
+    const speak = vi.fn(() => { throw new Error('synth failure'); });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+
+    // Sync exception on click falls back to bubble; on hover stays quiet
+    speakEnglish('Cheese', { mode: 'hover', role: 'vocab' });
+    expect(document.querySelector('.voice-bubble')).toBeNull();
+
+    speakEnglish('Two apples!', { mode: 'click' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('Two apples!');
+
+    // Emoji-only text with sound on still shows the visual bubble instead of silently dropping
+    stopSpeech();
+    resetSpeechSession();
+    speak.mockReset();
+    speakEnglish('🎉', { mode: 'click' });
+    expect(speak).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('🎉');
+
+    // Muted mode: coalesced step shows settled bubble after 420ms and protects it from immediate hover overwrite
+    stopSpeech();
+    resetSpeechSession();
+    updateProgress((p) => { p.settings.sound = false; });
+    speakEnglish('half a cup of milk', { mode: 'click', role: 'step', coalesceKey: 'recipe-jug' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
+    vi.advanceTimersByTime(450);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('half a cup of milk');
+
+    vi.advanceTimersByTime(500);
+    speakEnglish('carrot', { mode: 'hover', role: 'vocab' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('half a cup of milk');
   });
 
   it('waits for a suspended AudioContext to resume before scheduling tones, and skips if muted meanwhile', async () => {

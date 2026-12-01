@@ -52,6 +52,7 @@ let lastSpokenAt = 0;
 let lastPriorityAt = 0;
 let currentUtteranceId = 0;
 let activePriorityUtteranceId: number | null = null;
+let priorityBubbleActive = false;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let hookedSynth: SpeechSynthesis | null = null;
 
@@ -193,6 +194,7 @@ function isSynthBusy(): boolean {
 
 function isPrioritySpeechActive(): boolean {
   if (pendingCoalesceTimer !== null) return true;
+  if (priorityBubbleActive) return true;
   if (activePriorityUtteranceId === null) return false;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     const synth = window.speechSynthesis;
@@ -208,6 +210,7 @@ export function hideBubble(): void {
     window.clearTimeout(hideTimer);
     hideTimer = null;
   }
+  priorityBubbleActive = false;
   if (bubbleEl) {
     bubbleEl.classList.remove('voice-bubble--visible');
     bubbleEl.hidden = true;
@@ -225,6 +228,7 @@ export function stopSpeech(): void {
   lastPriorityAt = 0;
   currentUtteranceId += 1;
   activePriorityUtteranceId = null;
+  priorityBubbleActive = false;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
@@ -305,6 +309,7 @@ function speakUtterance(
         if (lastSpokenText === spoken) lastSpokenText = '';
         if (mode !== 'hover' && fallbackBubble) {
           showBubble(fallbackBubble.display, fallbackBubble.anchorRect, fallbackBubble.durationMs);
+          priorityBubbleActive = true;
         }
       }
     };
@@ -314,6 +319,7 @@ function speakUtterance(
     if (activePriorityUtteranceId === id) activePriorityUtteranceId = null;
     if (mode !== 'hover' && fallbackBubble) {
       showBubble(fallbackBubble.display, fallbackBubble.anchorRect, fallbackBubble.durationMs);
+      priorityBubbleActive = true;
     }
   }
 }
@@ -349,7 +355,7 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
       ? { showBubble: wantBubble, speakAudio: false }
       : decideSpeech({ role, mode, topic, text: spoken, now: at, allowFastHover: opts.allowFastHover });
 
-    const shouldSpeak = decision.speakAudio && canSpeakWithSynth();
+    const shouldSpeak = Boolean(spoken) && decision.speakAudio && canSpeakWithSynth();
     const shouldShowBubble = wantBubble && !shouldSpeak && decision.showBubble;
     if (!shouldShowBubble && !shouldSpeak) return;
 
@@ -367,6 +373,7 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
       recordSpoken(topic, mode, at, role);
     }
     showBubble(display, anchorRect, fallbackMs);
+    priorityBubbleActive = mode !== 'hover';
   };
 
   if (opts.coalesceKey && mode !== 'hover') {

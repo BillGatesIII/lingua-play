@@ -41,6 +41,8 @@ let lastStepAudioAt = 0;
 
 export function normalizeTopic(text: string): string {
   return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]+/g, ' ')
     .replace(/\s+/g, ' ')

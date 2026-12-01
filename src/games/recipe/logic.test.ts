@@ -25,9 +25,10 @@ describe('recipe logic', () => {
       }
     }
 
-    // Specific realism checks: pizza uses tomato sauce + bake (never cold); ice cream uses cream + chill (never carrot)
+    // Specific realism checks: pizza uses tomato sauce + bake (never cold); ice cream uses cream + chill (never carrot); salad dressing capped <= 1 cup
     const pizza = DISHES.find((d) => d.emoji === '🍕')!;
     const iceCream = DISHES.find((d) => d.emoji === '🍨')!;
+    const salad = DISHES.find((d) => d.emoji === '🥗')!;
     for (let n = 0; n < 20; n++) {
       const rp = generateRecipe(rng, n % 5, pizza);
       expect(rp.liquid.id).toBe('tomato-sauce');
@@ -39,6 +40,10 @@ describe('recipe logic', () => {
       expect(ri.verb.id).toBe('chill');
       expect(ri.ingredients.some((ing) => ing.id === 'carrot')).toBe(false);
       expect(ri.ingredients.length).toBeGreaterThanOrEqual(2);
+
+      const rs = generateRecipe(rng, n % 5, salad);
+      expect(rs.liquid.id).toBe('dressing');
+      expect(rs.targetQuarters).toBeLessThanOrEqual(4);
     }
   });
 
@@ -51,10 +56,21 @@ describe('recipe logic', () => {
     expect(quartersBadge(6)).toBe('1 ½');
     expect(quartersText(2, 'es')).toBe('media taza');
     expect(quartersText(3, 'en')).toBe('three quarters of a cup');
+    expect(quartersText(5, 'es')).toBe('una taza y cuarto');
+    expect(quartersText(6, 'es')).toBe('una taza y media');
+    expect(quartersText(7, 'es')).toBe('una taza y tres cuartos');
+    expect(quartersText(5, 'en')).toBe('one and a quarter cups');
+    expect(quartersText(6, 'en')).toBe('one and a half cups');
+    expect(quartersText(7, 'en')).toBe('one and three-quarter cups');
     expect(quartersOfLiquid(2, LIQUIDS['tomato-sauce'], 'es')).toBe('media taza de salsa de tomate');
     expect(quartersOfLiquid(2, LIQUIDS['tomato-sauce'], 'en')).toBe('half a cup of tomato sauce');
-    expect(jugReadoutEs(2, LIQUIDS['tomato-sauce'])).toBe('🍅 ½ taza de salsa de tomate');
+    expect(quartersOfLiquid(6, LIQUIDS.milk, 'es')).toBe('una taza y media de leche');
+    expect(quartersOfLiquid(6, LIQUIDS.milk, 'en')).toBe('one and a half cups of milk');
     expect(jugReadoutEs(0, LIQUIDS.milk)).toBe('🥛 0 tazas de leche');
+    expect(jugReadoutEs(2, LIQUIDS['tomato-sauce'])).toBe('🍅 ½ taza de salsa de tomate');
+    expect(jugReadoutEs(4, LIQUIDS.milk)).toBe('🥛 1 taza de leche');
+    expect(jugReadoutEs(5, LIQUIDS.milk)).toBe('🥛 1 ¼ tazas de leche');
+    expect(jugReadoutEs(8, LIQUIDS.milk)).toBe('🥛 2 tazas de leche');
 
     expect(CHEFS.length).toBeGreaterThanOrEqual(10);
     expect(DISHES.length).toBeGreaterThanOrEqual(12);
@@ -86,6 +102,7 @@ describe('recipe logic', () => {
           expect(es).toContain(liquid.name.es);
           expect(en).toContain(dish.name.en);
           expect(en).toContain(liquid.name.en);
+          expect(en).not.toContain('Cook ');
           if (dish.plural) expect(es).not.toContain('Me apetece ');
         }
       }

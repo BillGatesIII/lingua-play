@@ -4,7 +4,7 @@ import { mulberry32, randInt, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { createGameDirector } from '../../shared/speechDirector';
 import { updateProgress } from '../../shared/storage';
-import { addHoverVoice, cancelPendingHover, speakEnglish } from '../../shared/voice';
+import { addHoverVoice, cancelPendingCoalesce, cancelPendingHover, speakEnglish } from '../../shared/voice';
 import type { Page } from '../../pages/types';
 import { Button, Panel, SpeakButton } from '../../ui/components';
 import { append, h, svg } from '../../ui/dom';
@@ -489,6 +489,7 @@ export const colorsPage: Page = (ctx) => {
                 focusKey: 'empty',
                 voiceHover: 'Empty the bowl',
                 onClick: () => {
+                  cancelPendingCoalesce();
                   playSfx('remove');
                   bowl = [];
                   brushStrokes = [];

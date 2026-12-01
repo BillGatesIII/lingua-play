@@ -101,6 +101,30 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 + 170_000 })).toEqual({
       showBubble: true, speakAudio: true,
     });
+
+    // Sentence-length clues (> 3 words) use the 2.5s gap / 15s repeat window, while accented 3-word names stay short
+    resetSpeechSession();
+    const s0 = Date.now();
+    const clue = 'Make a homemade pizza with cheese and mushrooms!';
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: clue, text: clue, now: s0 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
+    recordSpoken(clue, 'hover', s0, 'vocab');
+    // Accented 3-word name ("Sofía the rabbit") is normalized as 3 tokens, so it obeys the 6s short-word gap
+    expect(decideSpeech({
+      role: 'vocab', mode: 'hover', topic: 'Sofía the rabbit', text: 'Sofía the rabbit', now: s0 + 3000,
+    })).toEqual({
+      showBubble: false, speakAudio: false,
+    });
+    // Another full sentence is allowed after 2.5s
+    const clue2 = 'I fancy creamy ice cream with strawberries!';
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: clue2, text: clue2, now: s0 + 3000 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
+    // Repeating the first sentence is allowed after 15s
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: clue, text: clue, now: s0 + 16_000 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
   });
 
   it('paces step clicks with a global gap and quiets familiar topics after 2 exposures', () => {

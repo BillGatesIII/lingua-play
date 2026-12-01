@@ -393,7 +393,9 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
       'Take out the carrot — it is not in this recipe!',
     );
     expect(diagnoseRecipeMistake(recipe, [], 4, 'stir').hint).toContain('one more');
-    expect(diagnoseRecipeMistake(recipe, [lemon.id], 0, 'stir').hint).toContain('jug first');
+    expect(diagnoseRecipeMistake(recipe, [lemon.id], 0, 'stir').hint).toBe(
+      'Pour some broth into the measuring jug first!',
+    );
     expect(diagnoseRecipeMistake(recipe, [lemon.id], 2, 'stir').first).toContain('double the jug');
     expect(diagnoseRecipeMistake(recipe, [lemon.id], 3, 'stir').hint).toContain('double the recipe');
     expect(diagnoseRecipeMistake({ ...recipe, scale: 1, targetQuarters: 2 }, [lemon.id], 1, 'stir').hint).toContain('measuring jug');

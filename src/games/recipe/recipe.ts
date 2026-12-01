@@ -4,7 +4,7 @@ import { mulberry32, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { createGameDirector } from '../../shared/speechDirector';
 import { updateProgress } from '../../shared/storage';
-import { speakEnglish } from '../../shared/voice';
+import { cancelPendingCoalesce, speakEnglish } from '../../shared/voice';
 import type { Page } from '../../pages/types';
 import { Button, Panel, SpeakButton } from '../../ui/components';
 import { append, h, svg } from '../../ui/dom';
@@ -195,7 +195,7 @@ export const recipePage: Page = (ctx) => {
               variant: 'secondary',
               disabled: solved || quarters >= recipe.maxQuarters,
               focusKey: `scoop-${s}`,
-              ariaLabel: `Añadir ${quartersBadge(s)}`,
+              ariaLabel: `Añadir ${quartersBadge(s)} de taza`,
               voiceHover: quartersText(s, 'en'),
               voiceRole: 'vocab',
               onClick: (e) => addScoop(s, e.currentTarget as HTMLElement),
@@ -205,7 +205,7 @@ export const recipePage: Page = (ctx) => {
             disabled: solved || quarters === 0,
             focusKey: 'empty-jug',
             voiceHover: 'Empty',
-            onClick: () => { playSfx('remove'); quarters = 0; say(null); },
+            onClick: () => { cancelPendingCoalesce(); playSfx('remove'); quarters = 0; say(null); },
           }),
         ),
       );
