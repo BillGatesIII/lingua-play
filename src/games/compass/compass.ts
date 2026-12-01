@@ -88,7 +88,7 @@ export const compassPage: Page = (ctx) => {
         anchor,
         mode: 'click',
         role: 'step',
-        topic: label,
+        topic: dirWord,
         coalesceKey: 'compass-step',
       });
     }

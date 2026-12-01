@@ -164,7 +164,6 @@ export const wordsPage: Page = (ctx) => {
           variant: 'ghost', className: 'letter-tile letter-tile--selected', disabled: solved,
           focusKey: `slot-${slotIdx}`,
           ariaLabel: `Quitar letra ${tile.letter}`,
-          voiceHover: tile.letter.toUpperCase(),
           onClick: () => removeTile(tileId),
         });
       });
@@ -174,7 +173,6 @@ export const wordsPage: Page = (ctx) => {
         disabled: solved || selected.includes(tile.id) || selected.length >= targetLen,
         focusKey: `tile-${tile.id}`,
         ariaLabel: `Letra ${tile.letter}`,
-        voiceHover: tile.letter.toUpperCase(),
         onClick: () => selectTile(tile.id),
       }));
 

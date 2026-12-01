@@ -22,6 +22,7 @@ export type VocabCategory = 'product' | 'color' | 'ingredient' | 'direction' | '
 
 const UNCOUNTABLES = new Set([
   'cheese', 'milk', 'honey', 'cocoa', 'bread', 'butter', 'sugar', 'flour', 'water', 'juice', 'rice', 'soup',
+  'lettuce', 'corn', 'broth', 'cream', 'tomato sauce', 'lemon dressing', 'coconut milk',
 ]);
 
 function isUncountable(word: string): boolean {
@@ -398,13 +399,13 @@ export function diagnoseRecipeMistake(
   }
 
   if (quarters === 0) {
-    return { hint: 'Pour some liquid into the measuring jug first!' };
+    return { hint: `Pour some ${recipe.liquid.name.en} into the measuring jug first!` };
   }
 
   if (recipe.scale === 2 && quarters === recipe.baseQuarters) {
     return {
       first: 'Ooh, remember there are two of us — double the jug!',
-      hint: `Make double! Pour ${quartersText(recipe.baseQuarters, 'en')} one more time.`,
+      hint: `Make double! Pour ${quartersText(recipe.baseQuarters, 'en')} of ${recipe.liquid.name.en} one more time.`,
     };
   }
 

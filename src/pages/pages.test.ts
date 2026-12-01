@@ -441,13 +441,78 @@ describe('pages smoke & Spanish UI rendering', () => {
     }
   });
 
-  it('shows a speech bubble when clicking a SpeakButton', () => {
+  it('shows a speech bubble when clicking a SpeakButton without TTS, and uses audio-only when TTS is active', () => {
     const btn = SpeakButton('🍎', { english: 'apple', ariaLabel: 'apple' });
     document.body.append(btn);
     btn.click();
     const bubble = document.querySelector<HTMLElement>('.voice-bubble');
     expect(bubble?.hidden).toBe(false);
     expect(bubble?.textContent).toContain('apple');
+
+    // With speechSynthesis available and sound on, voice plays without popping up a bubble
+    const speak = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      stopSpeech();
+      resetSpeechSession();
+      btn.click();
+      expect(speak).toHaveBeenCalledTimes(1);
+      expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+    }
+  });
+
+  it('renders Recipe Lab with a realistic measured liquid readout, 6-item pantry, and clean empty cancellation', () => {
+    vi.useFakeTimers();
+    const speak = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const root = document.createElement('main');
+      document.body.append(root);
+      recipePage({ root, refresh: () => {} });
+
+      const readout = root.querySelector('.jug-readout')?.textContent ?? '';
+      expect(readout).toMatch(/0 tazas de /);
+      expect(readout).not.toContain('taza(s)');
+      expect(root.querySelector('.jug-controls__title')?.textContent).toMatch(/Medir /);
+      expect(root.querySelectorAll('.ing-btn')).toHaveLength(6);
+
+      // Pouring a scoop then immediately clicking Vaciar cancels the stale coalesced speech
+      root.querySelector<HTMLButtonElement>('[data-focus="scoop-2"]')?.click();
+      expect(root.querySelector('.jug-readout')?.textContent).toContain('½ taza de ');
+      root.querySelector<HTMLButtonElement>('[data-focus="empty-jug"]')?.click();
+      vi.advanceTimersByTime(500);
+      expect(speak).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+      vi.useRealTimers();
+    }
   });
 
   it('animates landing icons subtly one at a time and cleans up timers', () => {

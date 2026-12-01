@@ -5,7 +5,7 @@ import { mulberry32, pick, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { createGameDirector } from '../../shared/speechDirector';
 import { updateProgress } from '../../shared/storage';
-import { addHoverVoice, speakEnglish } from '../../shared/voice';
+import { addHoverVoice, cancelPendingCoalesce, speakEnglish } from '../../shared/voice';
 import type { Page } from '../../pages/types';
 import { Button, Panel } from '../../ui/components';
 import { append, h, svg } from '../../ui/dom';
@@ -147,7 +147,7 @@ export const marketPage: Page = (ctx) => {
               anchor: e.currentTarget as HTMLElement,
               mode: 'click',
               role: 'step',
-              topic: nextQty === 1 ? label : `market-${p.id}-${nextQty}`,
+              topic: nextQty === 1 ? p.en.one : `market-${p.id}-${nextQty}`,
               coalesceKey: 'market-bag',
             });
             basket = { ...basket, [p.id]: nextQty };
@@ -197,6 +197,7 @@ export const marketPage: Page = (ctx) => {
       ariaLabel: `Quitar ${p.es.one}`,
       voiceHover: `Remove ${p.en.one}`,
       onClick: () => {
+        cancelPendingCoalesce();
         playSfx('remove');
         const { [id]: n, ...rest } = basket;
         basket = n > 1 ? { ...rest, [id]: n - 1 } : rest;
@@ -235,6 +236,7 @@ export const marketPage: Page = (ctx) => {
             ariaLabel: `Quitar moneda de ${c}`,
             voiceHover: `Remove ${c}`,
             onClick: () => {
+              cancelPendingCoalesce();
               playSfx('remove');
               coins = coins.filter((_, i) => i !== idx);
               message = null;
@@ -245,7 +247,7 @@ export const marketPage: Page = (ctx) => {
     const empty = Button('Vaciar', {
       variant: 'ghost', className: 'btn--mini', disabled: stage.v !== 'change', focusKey: 'empty-coins',
       voiceHover: 'Empty',
-      onClick: () => { playSfx('remove'); coins = []; message = null; draw('coin-1'); },
+      onClick: () => { cancelPendingCoalesce(); playSfx('remove'); coins = []; message = null; draw('coin-1'); },
     });
     const pouch = h('p', {
       class: coins.length ? 'pouch' : 'muted',

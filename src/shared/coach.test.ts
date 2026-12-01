@@ -5,7 +5,7 @@ import { JUNK, TEMPERATURE_TEXT, temperatureTrend } from '../games/compass/logic
 import { ANIMALS, type Suspect } from '../games/detective/logic';
 import { generatePattern, type PatternPuzzle } from '../games/garden/logic';
 import { PRODUCTS, type Order } from '../games/market/logic';
-import { DISHES, INGREDIENTS, VERBS, type Recipe } from '../games/recipe/logic';
+import { DISHES, INGREDIENTS, LIQUIDS, PANTRY_SIZE, VERBS, type Recipe } from '../games/recipe/logic';
 import { DESTINATIONS, checkClock, type TrainChallenge } from '../games/station/logic';
 import { WORDS, type WordPuzzle } from '../games/words/logic';
 import {
@@ -89,19 +89,19 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
     recordSpoken('cookies', 'click', 2000);
     expect(scaffoldVocab('cookies', 'product', rng)).toMatch(/^(Fresh|Lovely|Nice) cookies!$/);
 
+    const uncountableIds = new Set(['honey', 'cocoa', 'cheese', 'lettuce', 'corn']);
     for (const ing of INGREDIENTS) {
       recordSpoken(ing.name.en, 'click', 1000);
       recordSpoken(ing.name.en, 'click', 2000);
       for (let seed = 0; seed < 8; seed++) {
         const phrase = scaffoldVocab(ing.name.en, 'ingredient', mulberry32(seed));
-        if (ing.id === 'strawberry' || ing.id === 'milk' || ing.id === 'honey' || ing.id === 'cocoa') {
+        if (ing.plural || uncountableIds.has(ing.id)) {
           expect(phrase).not.toMatch(/^A /);
-        }
-        if (ing.id === 'honey' || ing.id === 'cocoa') {
-          expect(phrase).not.toContain('Fresh');
-        }
-        if (ing.id === 'carrot' || ing.id === 'lemon') {
+        } else {
           expect(phrase).toMatch(/^(A fresh|A tasty|Into the pot with the) /);
+        }
+        if (uncountableIds.has(ing.id)) {
+          expect(phrase).not.toContain('Fresh');
         }
       }
     }
@@ -129,20 +129,33 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
     }
   });
 
-  it('keeps speaking scaffolded step phrases aloud after 3+ exposures', () => {
+  it('quiets repeated single-word steps calmly and scaffolds on refresher after cooldown', () => {
     const spoken = mockSpeechSynthesis();
     const rng = mulberry32(7);
 
-    // 4 consecutive steps in the same direction (e.g. sailing east)
-    for (let i = 0; i < 4; i++) {
-      const label = scaffoldVocab('east', 'direction', rng, 'east');
-      speakEnglish(label, { mode: 'click', role: 'step', topic: label });
-    }
-    expect(spoken).toHaveLength(4);
-    expect(spoken[0]).toBe('east');
-    expect(spoken[1]).toBe('east');
+    // 1st click speaks 'east'
+    speakEnglish(scaffoldVocab('east', 'direction', rng, 'east'), { mode: 'click', role: 'step', topic: 'east' });
+    // Immediate 2nd click is quiet (step gap)
+    vi.advanceTimersByTime(1000);
+    speakEnglish(scaffoldVocab('east', 'direction', rng, 'east'), { mode: 'click', role: 'step', topic: 'east' });
+    expect(spoken).toEqual(['east']);
+
+    // After 5s gap, 2nd exposure speaks 'east'
+    vi.advanceTimersByTime(5000);
+    speakEnglish(scaffoldVocab('east', 'direction', rng, 'east'), { mode: 'click', role: 'step', topic: 'east' });
+    expect(spoken).toEqual(['east', 'east']);
+
+    // 3rd click within 60s familiarity cooldown stays quiet
+    vi.advanceTimersByTime(10_000);
+    speakEnglish(scaffoldVocab('east', 'direction', rng, 'east'), { mode: 'click', role: 'step', topic: 'east' });
+    expect(spoken).toEqual(['east', 'east']);
+
+    // After 60s refresher window, speaks a scaffolded natural phrase
+    vi.advanceTimersByTime(60_000);
+    speakEnglish(scaffoldVocab('east', 'direction', rng, 'east'), { mode: 'click', role: 'step', topic: 'east' });
+    expect(spoken).toHaveLength(3);
     expect(spoken[2]).not.toBe('east');
-    expect(spoken[3]).not.toBe('east');
+    expect(spoken[2]).toContain('east');
   });
 
   it('diagnoses Train Station clock mistakes accurately including 12h wraparound and 360-min half turn', () => {
@@ -284,24 +297,22 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
 
     // Target 0 is always red, yellow, or blue — mixing white and black never solves it.
     clickPot('white'); // pour 1 -> white
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(5000);
     clickPot('black'); // pour 2 -> grey
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(5000);
     clickPot('black'); // untap -> stays pour 2, white
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(5000);
     clickPot('black'); // pour 3 -> grey
-    vi.advanceTimersByTime(500);
-    clickPot('black'); // untap -> stays pour 3, should confirm 'white' (not fire 4th-pour hint!)
-    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(5000);
+    clickPot('black'); // untap -> stays pour 3, should not fire 4th-pour hint!
+    vi.advanceTimersByTime(5000);
 
-    expect(spoken[spoken.length - 1]).toContain('white');
     expect(spoken[spoken.length - 1]).not.toContain('Empty the bowl');
 
-    // Empty bowl caps poursOnCurrent at 2 so the next single pour still names the colour.
+    // Empty bowl caps poursOnCurrent at 2 so the next single pour still does not fire 4th-pour hint.
     root.querySelector<HTMLButtonElement>('[data-focus="empty"]')!.click();
-    clickPot('white'); // pour 3 -> white (note: white now has >=2 exposures so scaffolded)
-    vi.advanceTimersByTime(500);
-    expect(spoken[spoken.length - 1]).toContain('white');
+    clickPot('white'); // pour 3 -> white
+    vi.advanceTimersByTime(5000);
     expect(spoken[spoken.length - 1]).not.toContain('Empty the bowl');
 
     // 4th pour gives the non-mud diagnostic hint
@@ -361,27 +372,34 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
   });
 
   it('diagnoses Recipe Lab mistakes including plural/singular ingredients, doubling, and jug volume', () => {
+    const lemon = INGREDIENTS.find((i) => i.id === 'lemon')!;
+    const strawberry = INGREDIENTS.find((i) => i.id === 'strawberry')!;
+    const carrot = INGREDIENTS.find((i) => i.id === 'carrot')!;
     const recipe: Recipe = {
       dish: DISHES[0],
-      ingredients: [INGREDIENTS[1]], // lemon
+      liquid: LIQUIDS[DISHES[0].liquid],
+      ingredients: [lemon],
+      pantry: INGREDIENTS.slice(0, PANTRY_SIZE),
       baseQuarters: 2,
       scale: 2,
       targetQuarters: 4,
       maxQuarters: 8,
       verb: VERBS[1], // stir
     };
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[0].id], 4, 'stir').hint).toBe(
+    expect(diagnoseRecipeMistake(recipe, [strawberry.id], 4, 'stir').hint).toBe(
       'Take out the strawberries — they are not in this recipe!',
     );
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[4].id], 4, 'stir').hint).toBe(
+    expect(diagnoseRecipeMistake(recipe, [carrot.id], 4, 'stir').hint).toBe(
       'Take out the carrot — it is not in this recipe!',
     );
     expect(diagnoseRecipeMistake(recipe, [], 4, 'stir').hint).toContain('one more');
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[1].id], 0, 'stir').hint).toContain('jug first');
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[1].id], 2, 'stir').first).toContain('double the jug');
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[1].id], 3, 'stir').hint).toContain('double the recipe');
-    expect(diagnoseRecipeMistake({ ...recipe, scale: 1, targetQuarters: 2 }, [INGREDIENTS[1].id], 1, 'stir').hint).toContain('measuring jug');
-    expect(diagnoseRecipeMistake(recipe, [INGREDIENTS[1].id], 4, 'bake').hint).toContain('stir');
+    expect(diagnoseRecipeMistake(recipe, [lemon.id], 0, 'stir').hint).toBe(
+      'Pour some broth into the measuring jug first!',
+    );
+    expect(diagnoseRecipeMistake(recipe, [lemon.id], 2, 'stir').first).toContain('double the jug');
+    expect(diagnoseRecipeMistake(recipe, [lemon.id], 3, 'stir').hint).toContain('double the recipe');
+    expect(diagnoseRecipeMistake({ ...recipe, scale: 1, targetQuarters: 2 }, [lemon.id], 1, 'stir').hint).toContain('measuring jug');
+    expect(diagnoseRecipeMistake(recipe, [lemon.id], 4, 'bake').hint).toContain('stir');
   });
 
   it('diagnoses Word Workshop spelling attempts (accents, duplicates, anagrams, empty)', () => {

@@ -60,7 +60,7 @@ describe('voice & speech bubble', () => {
     expect(pickEnglishVoice([{ lang: 'es-ES', name: 'Monica' }] as SpeechSynthesisVoice[])).toBeNull();
   });
 
-  it('displays an English speech bubble and speaks via speechSynthesis in en-GB when sound is enabled', () => {
+  it('speaks via speechSynthesis in en-GB without showing a popup bubble when sound is enabled (either voice or bubble)', () => {
     const speak = vi.fn();
     const cancel = vi.fn();
     Object.defineProperty(window, 'speechSynthesis', {
@@ -85,16 +85,9 @@ describe('voice & speech bubble', () => {
     document.body.append(anchor);
     speakEnglish('Two apples!', { anchor, mode: 'click' });
 
-    const bubble = document.querySelector<HTMLElement>('.voice-bubble');
-    expect(bubble).not.toBeNull();
-    expect(bubble?.hidden).toBe(false);
-    expect(bubble?.getAttribute('lang')).toBe('en');
-    expect(bubble?.textContent).toContain('Two apples!');
+    expect(document.querySelector('.voice-bubble')).toBeNull();
     expect(speak).toHaveBeenCalledTimes(1);
     expect((speak.mock.calls[0][0] as MockUtterance).lang).toBe('en-GB');
-
-    vi.advanceTimersByTime(5000);
-    expect(bubble?.hidden).toBe(true);
   });
 
   it('shows visual bubble silently when sound is muted', () => {
@@ -108,11 +101,15 @@ describe('voice & speech bubble', () => {
     speakEnglish('Red', { mode: 'click' });
     const bubble = document.querySelector<HTMLElement>('.voice-bubble');
     expect(bubble?.hidden).toBe(false);
+    expect(bubble?.getAttribute('lang')).toBe('en');
     expect(bubble?.textContent).toContain('Red');
     expect(speak).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(5000);
+    expect(bubble?.hidden).toBe(true);
   });
 
-  it('speaks on mouse hover after delay and cancels on pointer leave', () => {
+  it('triggers hover speech after delay (showing bubble when TTS is unavailable) and cancels on pointer leave', () => {
     const btn = document.createElement('button');
     document.body.append(btn);
     addHoverVoice(btn, 'apple', 140);
@@ -132,7 +129,7 @@ describe('voice & speech bubble', () => {
     expect(bubble?.textContent).toContain('apple');
   });
 
-  it('supports audio-only hover voice with showBubble: false without showing a popup bubble', () => {
+  it('supports audio-only hover voice with showBubble: false and hides any prior bubble when speaking', () => {
     const speak = vi.fn();
     Object.defineProperty(window, 'speechSynthesis', {
       configurable: true,
@@ -155,7 +152,7 @@ describe('voice & speech bubble', () => {
 
     const card = document.createElement('div');
     document.body.append(card);
-    addHoverVoice(card, 'Market Quest', { delayMs: 120, role: 'vocab', showBubble: false });
+    addHoverVoice(card, 'Market Quest', { delayMs: 120, role: 'vocab', showBubble: false, allowFastHover: true });
 
     card.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
     vi.advanceTimersByTime(150);
@@ -164,16 +161,16 @@ describe('voice & speech bubble', () => {
     expect((speak.mock.calls[0][0] as MockUtterance).text).toBe('Market Quest');
     expect(document.querySelector('.voice-bubble')).toBeNull();
 
-    // If a bubble was previously visible, audio-only hover hides it when speaking
-    speakEnglish('Hello!', { mode: 'hover', role: 'vocab' });
+    // If a silent bubble was previously visible, audio hover hides it when speaking
+    speakEnglish('Hello!', { mode: 'click', silent: true });
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
     vi.advanceTimersByTime(2500);
     const card2 = document.createElement('div');
     document.body.append(card2);
-    addHoverVoice(card2, 'Compass Island', { delayMs: 120, role: 'vocab', showBubble: false });
+    addHoverVoice(card2, 'Compass Island', { delayMs: 120, role: 'vocab', showBubble: false, allowFastHover: true });
     card2.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
     vi.advanceTimersByTime(150);
-    expect(speak).toHaveBeenCalledTimes(3);
+    expect(speak).toHaveBeenCalledTimes(2);
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
   });
 
@@ -268,23 +265,22 @@ describe('voice & speech bubble', () => {
 
     speakEnglish('The train leaves at half past three.', { mode: 'click' });
     expect(synth.speak).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.voice-bubble')).toBeNull();
 
     vi.advanceTimersByTime(500);
     speakEnglish('Plus five minutes', { mode: 'hover' });
     expect(synth.speak).toHaveBeenCalledTimes(1);
     expect(synth.cancel).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('The train leaves at half past three.');
 
     speakEnglish('Four o clock', { mode: 'click' });
     expect(synth.speak).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('Four o clock');
 
     synth.speaking = false;
     utterances[utterances.length - 1]?.onend?.();
     vi.advanceTimersByTime(400);
     speakEnglish('Home', { mode: 'hover' });
     expect(synth.speak).toHaveBeenCalledTimes(3);
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('Home');
+    expect(document.querySelector('.voice-bubble')).toBeNull();
   });
 
   it('does not burn hover cooldown when speech is blocked by autoplay (onerror without onstart)', () => {
@@ -315,15 +311,14 @@ describe('voice & speech bubble', () => {
     expect(speak).toHaveBeenCalledTimes(1);
     utterances[0].onerror?.();
 
-    // Visual bubble stays readable for fallback duration instead of cutting off at 750ms
-    vi.advanceTimersByTime(1000);
-    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    // Autoplay-blocked hover stays quiet (no popup flash) and does not burn cooldown
+    expect(document.querySelector('.voice-bubble')).toBeNull();
 
     speakEnglish('Market Quest', { mode: 'hover', role: 'vocab' });
     expect(speak).toHaveBeenCalledTimes(2);
   });
 
-  it('clears priority speech lock and keeps bubble readable when click speech errors before starting', () => {
+  it('clears priority speech lock and falls back to visual bubble when click speech errors before starting', () => {
     const utterances: { onstart: (() => void) | null; onerror: (() => void) | null }[] = [];
     const synth = {
       speaking: false,
@@ -351,13 +346,61 @@ describe('voice & speech bubble', () => {
     vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
 
     speakEnglish('Two apples!', { mode: 'click' });
+    expect(document.querySelector('.voice-bubble')).toBeNull();
     utterances[0].onerror?.();
 
     vi.advanceTimersByTime(400);
     expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('Two apples!');
 
+    // Wait for the fallback bubble to finish hiding before hover can take over
+    vi.advanceTimersByTime(2000);
     speakEnglish('Orange', { mode: 'hover', role: 'vocab' });
     expect(synth.speak).toHaveBeenCalledTimes(2);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
+  });
+
+  it('handles muted mode end-to-end (coalesced steps show bubble, priority bubble protected from hover, and sync throw falls back on click)', () => {
+    const speak = vi.fn(() => { throw new Error('synth failure'); });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+
+    // Sync exception on click falls back to bubble; on hover stays quiet
+    speakEnglish('Cheese', { mode: 'hover', role: 'vocab' });
+    expect(document.querySelector('.voice-bubble')).toBeNull();
+
+    speakEnglish('Two apples!', { mode: 'click' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('Two apples!');
+
+    // Emoji-only text with sound on still shows the visual bubble instead of silently dropping
+    stopSpeech();
+    resetSpeechSession();
+    speak.mockReset();
+    speakEnglish('🎉', { mode: 'click' });
+    expect(speak).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('🎉');
+
+    // Muted mode: coalesced step shows settled bubble after 420ms and protects it from immediate hover overwrite
+    stopSpeech();
+    resetSpeechSession();
+    updateProgress((p) => { p.settings.sound = false; });
+    speakEnglish('half a cup of milk', { mode: 'click', role: 'step', coalesceKey: 'recipe-jug' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(true);
+    vi.advanceTimersByTime(450);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('half a cup of milk');
+
+    vi.advanceTimersByTime(500);
+    speakEnglish('carrot', { mode: 'hover', role: 'vocab' });
+    expect(document.querySelector<HTMLElement>('.voice-bubble')?.textContent).toContain('half a cup of milk');
   });
 
   it('waits for a suspended AudioContext to resume before scheduling tones, and skips if muted meanwhile', async () => {
