@@ -77,7 +77,7 @@ const GAMES: readonly GameEntry[] = [
       { emoji: '🥛', motion: 'milk-pour' },
     ],
     tag: 'Verbos · Fracciones',
-    desc: 'Mide ¼, ½ y ¾ de taza, elige ingredientes y cocina platos locos.',
+    desc: 'Mide ¼, ½ y ¾ de taza, elige ingredientes y cocina recetas deliciosas.',
     tone: 'peach',
     btnVariant: 'secondary',
   },
@@ -262,7 +262,7 @@ export const landingPage: Page = (ctx) => {
             onClick: () => playSfx('pop'),
           }),
         ], g.tone, 'game-card');
-        return addHoverVoice(card, g.title, { delayMs: 280, role: 'vocab', showBubble: false });
+        return addHoverVoice(card, g.title, { delayMs: 280, role: 'vocab', showBubble: false, allowFastHover: true });
       });
 
       const totalCollected = SHELVES.reduce((sum, cfg) => sum + cfg.items(progress).length, 0);

@@ -53,63 +53,85 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps chrome hovers visual-only so UI buttons do not nag', () => {
+  it('keeps chrome hovers completely quiet so UI buttons do not flash popups or nag', () => {
     const decision = decideSpeech({ role: 'chrome', mode: 'hover', topic: 'Home', now: Date.now() });
-    expect(decision).toEqual({ showBubble: true, speakAudio: false });
+    expect(decision).toEqual({ showBubble: false, speakAudio: false });
   });
 
-  it('paces vocab hovers with global spacing and familiarity cooldowns', () => {
+  it('paces single-word vocab hovers calmly while keeping homepage cards snappy', () => {
     const t0 = Date.now();
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', now: t0 })).toEqual({
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 })).toEqual({
       showBubble: true, speakAudio: true,
     });
-    recordSpoken('apple', 'hover', t0);
+    recordSpoken('apple', 'hover', t0, 'vocab');
     expect(getTopicExposure('Apple!')).toBe(1);
 
-    // Rapid hover onto another vocab word within 2.2s stays silent
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'banana', now: t0 + 800 })).toEqual({
-      showBubble: true, speakAudio: false,
+    // Rapid hover onto another single word within 6s stays completely quiet (no bubble either)
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'banana', text: 'banana', now: t0 + 3000 })).toEqual({
+      showBubble: false, speakAudio: false,
     });
 
-    // After 2.5s, a fresh word speaks aloud
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'banana', now: t0 + 2500 })).toEqual({
+    // Homepage cards with allowFastHover stay responsive after 1.8s
+    expect(decideSpeech({
+      role: 'vocab', mode: 'hover', topic: 'Market Quest', text: 'Market Quest', now: t0 + 2000, allowFastHover: true,
+    })).toEqual({
       showBubble: true, speakAudio: true,
     });
 
-    // Repeating 'apple' after 5s is silent (needs 15s for 2nd exposure)
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', now: t0 + 5000 })).toEqual({
-      showBubble: true, speakAudio: false,
-    });
-
-    // After 16s, 2nd exposure speaks aloud
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', now: t0 + 16_000 })).toEqual({
+    // After 6.5s, a fresh single word in a game fires
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'banana', text: 'banana', now: t0 + 6500 })).toEqual({
       showBubble: true, speakAudio: true,
     });
-    recordSpoken('apple', 'hover', t0 + 16_000);
 
-    // 3rd exposure stays silent until 60s refresher window
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', now: t0 + 40_000 })).toEqual({
-      showBubble: true, speakAudio: false,
+    // Repeating 'apple' after 20s stays quiet (needs 45s for 2nd single-word hover)
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 + 20_000 })).toEqual({
+      showBubble: false, speakAudio: false,
     });
-    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', now: t0 + 80_000 })).toEqual({
+
+    // After 46s, 2nd exposure fires
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 + 46_000 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
+    recordSpoken('apple', 'hover', t0 + 46_000, 'vocab');
+
+    // 3rd exposure stays quiet until 120s refresher window
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 + 100_000 })).toEqual({
+      showBubble: false, speakAudio: false,
+    });
+    expect(decideSpeech({ role: 'vocab', mode: 'hover', topic: 'apple', text: 'apple', now: t0 + 170_000 })).toEqual({
       showBubble: true, speakAudio: true,
     });
   });
 
-  it('quiets repetitive step topics after 3 exposures within the cooldown window', () => {
+  it('paces step clicks with a global gap and quiets familiar topics after 2 exposures', () => {
     const t0 = Date.now();
-    for (let i = 0; i < 3; i++) {
-      expect(decideSpeech({ role: 'step', mode: 'click', topic: 'compass-N', now: t0 + i * 1000 }).speakAudio).toBe(true);
-      recordSpoken('compass-N', 'click', t0 + i * 1000);
-    }
-    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'compass-N', now: t0 + 5000 })).toEqual({
-      showBubble: true, speakAudio: false,
+    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'north', now: t0 })).toEqual({
+      showBubble: true, speakAudio: true,
     });
-    // Still speaks after 25s cooldown
-    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'compass-N', now: t0 + 30_000 }).speakAudio).toBe(true);
+    recordSpoken('north', 'click', t0, 'step');
+
+    // Another step click right away (within 4.5s) stays quiet
+    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'east', now: t0 + 2000 })).toEqual({
+      showBubble: false, speakAudio: false,
+    });
+
+    // After 5s, 2nd exposure of 'north' fires
+    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'north', now: t0 + 5000 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
+    recordSpoken('north', 'click', t0 + 5000, 'step');
+
+    // 3rd exposure of 'north' stays quiet for 60s
+    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'north', now: t0 + 15_000 })).toEqual({
+      showBubble: false, speakAudio: false,
+    });
+    // Refreshes after 60s cooldown
+    expect(decideSpeech({ role: 'step', mode: 'click', topic: 'north', now: t0 + 70_000 })).toEqual({
+      showBubble: true, speakAudio: true,
+    });
   });
 
-  it('coalesces rapid step clicks so TTS speaks only the settled result once', () => {
+  it('coalesces rapid step clicks so TTS speaks only the settled result once without popping up a bubble', () => {
     const spoken = mockSpeechSynthesis();
 
     speakEnglish('one apple', { mode: 'click', role: 'step', coalesceKey: 'market-bag' });
@@ -118,12 +140,12 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     vi.advanceTimersByTime(150);
     speakEnglish('three apples', { mode: 'click', role: 'step', coalesceKey: 'market-bag' });
 
-    // Visual bubble updates immediately, audio hasn't fired yet
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('three apples');
+    expect(document.querySelector('.voice-bubble')).toBeNull();
     expect(spoken).toEqual([]);
 
     vi.advanceTimersByTime(450);
     expect(spoken).toEqual(['three apples']);
+    expect(document.querySelector('.voice-bubble')).toBeNull();
   });
 
   it('cancels a pending coalesced step if an immediate event interrupts it', () => {
@@ -183,22 +205,20 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     expect(director.transition('next', ['Line A', 'Line B'], 2)).toBeNull();
   });
 
-  it('keeps hover from stealing the bubble or TTS while a coalesced step is pending', () => {
+  it('keeps hover from stealing TTS while a coalesced step is pending', () => {
     const spoken = mockSpeechSynthesis();
 
     speakEnglish('three apples', { mode: 'click', role: 'step', coalesceKey: 'market-bag' });
     vi.advanceTimersByTime(380);
     // Past PRIORITY_GRACE_MS (350ms), but still before STEP_COALESCE_MS (420ms)
     speakEnglish('banana', { mode: 'hover', role: 'vocab' });
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('three apples');
     expect(spoken).toEqual([]);
 
     vi.advanceTimersByTime(60);
     expect(spoken).toEqual(['three apples']);
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('three apples');
   });
 
-  it('uses silent chrome hovers for Button and hoverText for SpeakButton without calling english() early', () => {
+  it('keeps chrome Button hovers quiet and uses hoverText for SpeakButton without calling english() early', () => {
     const spoken = mockSpeechSynthesis();
 
     const uiBtn = Button('Inicio', { voiceHover: 'Home' });
@@ -207,14 +227,14 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     document.body.append(uiBtn, parrotBtn);
 
     uiBtn.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
-    vi.advanceTimersByTime(330);
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('Home');
+    vi.advanceTimersByTime(400);
+    expect(document.querySelector('.voice-bubble')).toBeNull();
     expect(spoken).toEqual([]);
 
     parrotBtn.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
-    vi.advanceTimersByTime(270);
+    vi.advanceTimersByTime(600);
     expect(getGreeting).not.toHaveBeenCalled();
-    expect(document.querySelector('.voice-bubble')?.textContent).toContain('Hello!');
+    expect(document.querySelector('.voice-bubble')).toBeNull();
     expect(spoken).toEqual(['Hello!']);
 
     parrotBtn.click();

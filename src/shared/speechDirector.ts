@@ -7,6 +7,10 @@ export interface SpeechDecisionInput {
   mode: 'hover' | 'click' | 'event';
   topic: string;
   now: number;
+  /** Optional spoken text used to distinguish single/short words from full sentences. */
+  text?: string;
+  /** Keep snappy hover pacing for top-level navigation cards (e.g. homepage). */
+  allowFastHover?: boolean;
 }
 
 export interface SpeechDecision {
@@ -19,15 +23,21 @@ interface TopicMemory {
   lastSpokenAt: number;
 }
 
-const HOVER_AUDIO_GAP_MS = 2200;
-const VOCAB_REPEAT_HOVER_MS = 15_000;
-const VOCAB_FAMILIAR_REFRESH_MS = 60_000;
-const STEP_FAMILIAR_COOLDOWN_MS = 25_000;
-const STEP_FAMILIAR_COUNT = 3;
-const VOCAB_CLICK_REPEAT_MS = 1200;
+const FAST_HOVER_AUDIO_GAP_MS = 1800;
+const SENTENCE_HOVER_AUDIO_GAP_MS = 2500;
+const WORD_HOVER_AUDIO_GAP_MS = 6000;
+const VOCAB_FAST_REPEAT_HOVER_MS = 15_000;
+const VOCAB_FAST_FAMILIAR_REFRESH_MS = 60_000;
+const VOCAB_WORD_REPEAT_HOVER_MS = 45_000;
+const VOCAB_WORD_FAMILIAR_REFRESH_MS = 120_000;
+const STEP_AUDIO_GAP_MS = 4500;
+const STEP_FAMILIAR_COOLDOWN_MS = 60_000;
+const STEP_FAMILIAR_COUNT = 2;
+const VOCAB_CLICK_REPEAT_MS = 1500;
 
 const topicMemory = new Map<string, TopicMemory>();
 let lastHoverAudioAt = 0;
+let lastStepAudioAt = 0;
 
 export function normalizeTopic(text: string): string {
   return text
@@ -37,10 +47,17 @@ export function normalizeTopic(text: string): string {
     .trim();
 }
 
+function isShortWordText(text: string): boolean {
+  const normalized = normalizeTopic(text);
+  if (!normalized) return true;
+  return normalized.split(' ').length <= 3;
+}
+
 /** Clears session familiarity and cooldowns (e.g. when resetting progress or in tests). */
 export function resetSpeechSession(): void {
   topicMemory.clear();
   lastHoverAudioAt = 0;
+  lastStepAudioAt = 0;
 }
 
 export function getTopicExposure(topic: string): number {
@@ -48,7 +65,7 @@ export function getTopicExposure(topic: string): number {
   return key ? (topicMemory.get(key)?.count ?? 0) : 0;
 }
 
-export function recordSpoken(topic: string, mode: 'hover' | 'click' | 'event', now: number): void {
+export function recordSpoken(topic: string, mode: 'hover' | 'click' | 'event', now: number, role?: VoiceRole): void {
   const key = normalizeTopic(topic);
   if (key) {
     const prev = topicMemory.get(key);
@@ -59,15 +76,17 @@ export function recordSpoken(topic: string, mode: 'hover' | 'click' | 'event', n
   }
   if (mode === 'hover') {
     lastHoverAudioAt = now;
+  } else if (role === 'step') {
+    lastStepAudioAt = now;
   }
 }
 
 /**
- * Decides whether a speech request should show the visual bubble and/or play audio,
- * preventing repetitive hover chatter and quieting familiar UI/step phrases.
+ * Decides whether a speech request should fire (as voice when sound is on, or bubble when muted),
+ * keeping UI chrome hovers quiet and pacing single-word vocab/steps calmly.
  */
 export function decideSpeech(input: SpeechDecisionInput): SpeechDecision {
-  const { role, mode, now } = input;
+  const { role, mode, now, allowFastHover } = input;
   const key = normalizeTopic(input.topic);
   const mem = key ? topicMemory.get(key) : undefined;
 
@@ -77,35 +96,46 @@ export function decideSpeech(input: SpeechDecisionInput): SpeechDecision {
 
   if (role === 'chrome') {
     if (mode === 'hover') {
-      return { showBubble: true, speakAudio: false };
+      return { showBubble: false, speakAudio: false };
     }
     return { showBubble: true, speakAudio: true };
   }
 
   if (role === 'step') {
+    if (lastStepAudioAt > 0 && now - lastStepAudioAt < STEP_AUDIO_GAP_MS) {
+      return { showBubble: false, speakAudio: false };
+    }
     if (mem && mem.count >= STEP_FAMILIAR_COUNT && now - mem.lastSpokenAt < STEP_FAMILIAR_COOLDOWN_MS) {
-      return { showBubble: true, speakAudio: false };
+      return { showBubble: false, speakAudio: false };
     }
     return { showBubble: true, speakAudio: true };
   }
 
   // role === 'vocab'
   if (mode === 'hover') {
-    if (lastHoverAudioAt > 0 && now - lastHoverAudioAt < HOVER_AUDIO_GAP_MS) {
-      return { showBubble: true, speakAudio: false };
+    const shortWord = !allowFastHover && isShortWordText(input.text ?? input.topic);
+    const gapMs = allowFastHover
+      ? FAST_HOVER_AUDIO_GAP_MS
+      : shortWord
+        ? WORD_HOVER_AUDIO_GAP_MS
+        : SENTENCE_HOVER_AUDIO_GAP_MS;
+    if (lastHoverAudioAt > 0 && now - lastHoverAudioAt < gapMs) {
+      return { showBubble: false, speakAudio: false };
     }
     if (!mem || mem.count === 0) {
       return { showBubble: true, speakAudio: true };
     }
-    if (mem.count === 1) {
-      return { showBubble: true, speakAudio: now - mem.lastSpokenAt >= VOCAB_REPEAT_HOVER_MS };
-    }
-    return { showBubble: true, speakAudio: now - mem.lastSpokenAt >= VOCAB_FAMILIAR_REFRESH_MS };
+    const repeatMs = shortWord ? VOCAB_WORD_REPEAT_HOVER_MS : VOCAB_FAST_REPEAT_HOVER_MS;
+    const refreshMs = shortWord ? VOCAB_WORD_FAMILIAR_REFRESH_MS : VOCAB_FAST_FAMILIAR_REFRESH_MS;
+    const allowed = mem.count === 1
+      ? now - mem.lastSpokenAt >= repeatMs
+      : now - mem.lastSpokenAt >= refreshMs;
+    return { showBubble: allowed, speakAudio: allowed };
   }
 
   // vocab on click
   if (mem && now - mem.lastSpokenAt < VOCAB_CLICK_REPEAT_MS) {
-    return { showBubble: true, speakAudio: false };
+    return { showBubble: false, speakAudio: false };
   }
   return { showBubble: true, speakAudio: true };
 }

@@ -60,7 +60,7 @@ export const colorsPage: Page = (ctx) => {
         anchor,
         mode: 'click',
         role: 'step',
-        topic: m ? label : 'color-empty',
+        topic: m ? colorName : 'color-empty',
         coalesceKey: 'colors-bowl',
       });
     }

@@ -11,12 +11,44 @@ export interface Ingredient {
 
 export const INGREDIENTS: readonly Ingredient[] = [
   { id: 'strawberry', emoji: '🍓', name: { es: 'fresas', en: 'strawberries' }, gender: 'f', plural: true },
+  { id: 'banana', emoji: '🍌', name: { es: 'plátano', en: 'banana' }, gender: 'm' },
   { id: 'lemon', emoji: '🍋', name: { es: 'limón', en: 'lemon' }, gender: 'm' },
-  { id: 'milk', emoji: '🥛', name: { es: 'leche', en: 'milk' }, gender: 'f' },
   { id: 'honey', emoji: '🍯', name: { es: 'miel', en: 'honey' }, gender: 'f' },
-  { id: 'carrot', emoji: '🥕', name: { es: 'zanahoria', en: 'carrot' }, gender: 'f' },
   { id: 'cocoa', emoji: '🍫', name: { es: 'cacao', en: 'cocoa' }, gender: 'm' },
+  { id: 'egg', emoji: '🥚', name: { es: 'huevo', en: 'egg' }, gender: 'm' },
+  { id: 'tomato', emoji: '🍅', name: { es: 'tomate', en: 'tomato' }, gender: 'm' },
+  { id: 'cheese', emoji: '🧀', name: { es: 'queso', en: 'cheese' }, gender: 'm' },
+  { id: 'carrot', emoji: '🥕', name: { es: 'zanahoria', en: 'carrot' }, gender: 'f' },
+  { id: 'lettuce', emoji: '🥬', name: { es: 'lechuga', en: 'lettuce' }, gender: 'f' },
+  { id: 'corn', emoji: '🌽', name: { es: 'maíz', en: 'corn' }, gender: 'm' },
+  { id: 'mushroom', emoji: '🍄', name: { es: 'champiñones', en: 'mushrooms' }, gender: 'm', plural: true },
 ];
+
+export type LiquidId =
+  | 'broth'
+  | 'milk'
+  | 'cream'
+  | 'tomato-sauce'
+  | 'juice'
+  | 'dressing'
+  | 'coconut-milk';
+
+export interface Liquid {
+  id: LiquidId;
+  emoji: string;
+  name: Bi;
+  color: string;
+}
+
+export const LIQUIDS: Record<LiquidId, Liquid> = {
+  broth: { id: 'broth', emoji: '🥣', name: { es: 'caldo', en: 'broth' }, color: '#f3b25a' },
+  milk: { id: 'milk', emoji: '🥛', name: { es: 'leche', en: 'milk' }, color: '#d7ebff' },
+  cream: { id: 'cream', emoji: '🥛', name: { es: 'nata', en: 'cream' }, color: '#ffe8b6' },
+  'tomato-sauce': { id: 'tomato-sauce', emoji: '🍅', name: { es: 'salsa de tomate', en: 'tomato sauce' }, color: '#e85d56' },
+  juice: { id: 'juice', emoji: '🧃', name: { es: 'zumo', en: 'juice' }, color: '#ffb703' },
+  dressing: { id: 'dressing', emoji: '🍋', name: { es: 'aliño de limón', en: 'lemon dressing' }, color: '#d9e368' },
+  'coconut-milk': { id: 'coconut-milk', emoji: '🥥', name: { es: 'leche de coco', en: 'coconut milk' }, color: '#f5e1c0' },
+};
 
 export type VerbId = 'slice' | 'stir' | 'bake' | 'chill';
 export interface CookVerb {
@@ -37,24 +69,128 @@ export interface Dish {
   emoji: string;
   name: Bi;
   color: string;
+  liquid: LiquidId;
+  ingredientIds: readonly string[];
+  verbs: readonly VerbId[];
   gender?: 'm' | 'f';
   plural?: boolean;
   uncountableEn?: boolean;
 }
 
 export const DISHES: readonly Dish[] = [
-  { emoji: '🍲', name: { es: 'sopa arcoíris', en: 'rainbow soup' }, color: '#ff924c', gender: 'f', uncountableEn: true },
-  { emoji: '🥤', name: { es: 'batido espacial', en: 'space smoothie' }, color: '#b388ff', gender: 'm' },
-  { emoji: '🍕', name: { es: 'pizza monstruo', en: 'monster pizza' }, color: '#ffd23f', gender: 'f' },
-  { emoji: '🥗', name: { es: 'ensalada mágica', en: 'magic salad' }, color: '#52b788', gender: 'f' },
-  { emoji: '🧁', name: { es: 'pastelillo estrella', en: 'star cupcake' }, color: '#ff7eb6', gender: 'm' },
-  { emoji: '🥞', name: { es: 'tortitas cósmicas', en: 'cosmic pancakes' }, color: '#f4a261', gender: 'f', plural: true },
-  { emoji: '🍛', name: { es: 'curry volcán', en: 'volcano curry' }, color: '#e76f51', gender: 'm' },
-  { emoji: '🎂', name: { es: 'tarta de mago', en: 'wizard cake' }, color: '#c77dff', gender: 'f' },
-  { emoji: '🍜', name: { es: 'fideos dragón', en: 'dragon noodles' }, color: '#ff9f1c', gender: 'm', plural: true },
-  { emoji: '🍨', name: { es: 'helado de nube', en: 'cloud ice cream' }, color: '#72efdd', gender: 'm', uncountableEn: true },
-  { emoji: '🥧', name: { es: 'pastel lunar', en: 'moonlight pie' }, color: '#f7b267', gender: 'm' },
-  { emoji: '🌮', name: { es: 'taco pirata', en: 'pirate taco' }, color: '#90be6d', gender: 'm' },
+  {
+    emoji: '🍲',
+    name: { es: 'sopa de verduras', en: 'vegetable soup' },
+    color: '#ff924c',
+    liquid: 'broth',
+    ingredientIds: ['carrot', 'tomato', 'corn', 'mushroom'],
+    verbs: ['stir'],
+    gender: 'f',
+    uncountableEn: true,
+  },
+  {
+    emoji: '🥤',
+    name: { es: 'batido de frutas', en: 'fruit smoothie' },
+    color: '#b388ff',
+    liquid: 'milk',
+    ingredientIds: ['strawberry', 'banana', 'honey'],
+    verbs: ['stir', 'chill'],
+    gender: 'm',
+  },
+  {
+    emoji: '🍕',
+    name: { es: 'pizza casera', en: 'homemade pizza' },
+    color: '#ffd23f',
+    liquid: 'tomato-sauce',
+    ingredientIds: ['cheese', 'mushroom', 'corn'],
+    verbs: ['bake'],
+    gender: 'f',
+  },
+  {
+    emoji: '🥗',
+    name: { es: 'ensalada fresca', en: 'fresh salad' },
+    color: '#52b788',
+    liquid: 'dressing',
+    ingredientIds: ['lettuce', 'tomato', 'carrot', 'corn'],
+    verbs: ['slice', 'stir'],
+    gender: 'f',
+  },
+  {
+    emoji: '🧁',
+    name: { es: 'magdalena dulce', en: 'sweet cupcake' },
+    color: '#ff7eb6',
+    liquid: 'milk',
+    ingredientIds: ['egg', 'cocoa', 'honey', 'strawberry'],
+    verbs: ['bake'],
+    gender: 'f',
+  },
+  {
+    emoji: '🥞',
+    name: { es: 'tortitas caseras', en: 'homemade pancakes' },
+    color: '#f4a261',
+    liquid: 'milk',
+    ingredientIds: ['egg', 'banana', 'honey', 'strawberry'],
+    verbs: ['stir', 'bake'],
+    gender: 'f',
+    plural: true,
+  },
+  {
+    emoji: '🍛',
+    name: { es: 'curry de verduras', en: 'veggie curry' },
+    color: '#e76f51',
+    liquid: 'coconut-milk',
+    ingredientIds: ['carrot', 'tomato', 'corn', 'mushroom'],
+    verbs: ['stir'],
+    gender: 'm',
+    uncountableEn: true,
+  },
+  {
+    emoji: '🎂',
+    name: { es: 'tarta de fiesta', en: 'party cake' },
+    color: '#c77dff',
+    liquid: 'cream',
+    ingredientIds: ['egg', 'strawberry', 'cocoa', 'honey'],
+    verbs: ['bake'],
+    gender: 'f',
+  },
+  {
+    emoji: '🍜',
+    name: { es: 'fideos con verduras', en: 'veggie noodles' },
+    color: '#ff9f1c',
+    liquid: 'broth',
+    ingredientIds: ['carrot', 'mushroom', 'egg', 'corn'],
+    verbs: ['stir'],
+    gender: 'm',
+    plural: true,
+  },
+  {
+    emoji: '🍨',
+    name: { es: 'helado cremoso', en: 'creamy ice cream' },
+    color: '#72efdd',
+    liquid: 'cream',
+    ingredientIds: ['strawberry', 'cocoa', 'banana', 'honey', 'lemon'],
+    verbs: ['chill'],
+    gender: 'm',
+    uncountableEn: true,
+  },
+  {
+    emoji: '🥧',
+    name: { es: 'pastel de frutas', en: 'fruit pie' },
+    color: '#f7b267',
+    liquid: 'juice',
+    ingredientIds: ['strawberry', 'lemon', 'honey', 'egg'],
+    verbs: ['bake'],
+    gender: 'm',
+  },
+  {
+    emoji: '🌮',
+    name: { es: 'taco crujiente', en: 'crispy taco' },
+    color: '#90be6d',
+    liquid: 'tomato-sauce',
+    ingredientIds: ['cheese', 'lettuce', 'corn', 'tomato'],
+    verbs: ['slice', 'stir'],
+    gender: 'm',
+  },
 ];
 
 export const CHEFS = [
@@ -77,11 +213,14 @@ export function dishComplimentEs(dish: Dish): string {
 }
 
 export const RECIPES_PER_ROUND = 5;
+export const PANTRY_SIZE = 6;
 export const SCOOPS = [1, 2, 4] as const;
 
 export interface Recipe {
   dish: Dish;
+  liquid: Liquid;
   ingredients: Ingredient[];
+  pantry: Ingredient[];
   baseQuarters: number;
   scale: 1 | 2;
   targetQuarters: number;
@@ -89,17 +228,35 @@ export interface Recipe {
   verb: CookVerb;
 }
 
+const INGREDIENT_BY_ID = new Map(INGREDIENTS.map((ing) => [ing.id, ing]));
+const VERB_BY_ID = new Map(VERBS.map((v) => [v.id, v]));
+
 export function generateRecipe(rng: Rng, index: number, dishOverride?: Dish): Recipe {
   const dish = dishOverride ?? DISHES[index % DISHES.length];
-  const ingCount = index < 2 ? 1 : 2;
-  const ingredients = shuffle(rng, INGREDIENTS).slice(0, ingCount);
-  const baseChoices = index === 0 ? [2, 4] : [1, 2, 3, 4];
+  const liquid = LIQUIDS[dish.liquid];
+  const validPool = dish.ingredientIds
+    .map((id) => INGREDIENT_BY_ID.get(id))
+    .filter((ing): ing is Ingredient => Boolean(ing));
+  const ingCount = Math.min(validPool.length, index < 2 ? 2 : 3);
+  const ingredients = shuffle(rng, validPool).slice(0, ingCount);
+
+  const requiredIds = new Set(ingredients.map((i) => i.id));
+  const distractors = shuffle(
+    rng,
+    INGREDIENTS.filter((i) => !requiredIds.has(i.id)),
+  ).slice(0, Math.max(0, PANTRY_SIZE - ingredients.length));
+  const pantry = shuffle(rng, [...ingredients, ...distractors]);
+
+  const baseChoices = dish.liquid === 'dressing'
+    ? (index === 0 ? [2] : [1, 2])
+    : (index === 0 ? [2, 4] : [1, 2, 3, 4]);
   const baseQuarters = pick(rng, baseChoices);
   const scale: 1 | 2 = index >= 3 && baseQuarters <= 3 ? 2 : 1;
   const targetQuarters = baseQuarters * scale;
   const maxQuarters = 8;
-  const verb = pick(rng, VERBS);
-  return { dish, ingredients, baseQuarters, scale, targetQuarters, maxQuarters, verb };
+  const verbId = pick(rng, dish.verbs);
+  const verb = VERB_BY_ID.get(verbId) ?? VERBS[1];
+  return { dish, liquid, ingredients, pantry, baseQuarters, scale, targetQuarters, maxQuarters, verb };
 }
 
 export function quartersText(q: number, lang: Lang): string {
@@ -117,6 +274,17 @@ export function quartersText(q: number, lang: Lang): string {
   }
   const wholePart = whole === 1 ? (lang === 'es' ? 'una taza' : 'one cup') : `${whole} ${lang === 'es' ? 'tazas' : 'cups'}`;
   return lang === 'es' ? `${wholePart} y ${fracMap[rem].es}` : `${wholePart} and ${fracMap[rem].en}`;
+}
+
+export function quartersOfLiquid(q: number, liquid: Liquid, lang: Lang): string {
+  const amt = quartersText(q, lang);
+  return lang === 'es' ? `${amt} de ${liquid.name.es}` : `${amt} of ${liquid.name.en}`;
+}
+
+export function jugReadoutEs(q: number, liquid: Liquid): string {
+  if (q === 0) return `${liquid.emoji} 0 tazas de ${liquid.name.es}`;
+  const unit = q <= 4 ? 'taza' : 'tazas';
+  return `${liquid.emoji} ${quartersBadge(q)} ${unit} de ${liquid.name.es}`;
 }
 
 export function quartersBadge(q: number): string {
@@ -148,14 +316,14 @@ function dishPhrase(dish: Dish, lang: Lang): string {
 
 export function recipeSpeech(r: Recipe, lang: Lang, variant = 0): string {
   const ings = joinList(r.ingredients.map((i) => `${i.name[lang]} ${i.emoji}`), lang);
-  const amt = quartersText(r.baseQuarters, lang);
+  const amt = quartersOfLiquid(r.baseQuarters, r.liquid, lang);
   const dishEs = dishPhrase(r.dish, 'es');
   const dishEn = dishPhrase(r.dish, 'en');
   if (r.scale === 2) {
     const doubled: readonly Bi[] = [
       {
-        es: `¡Quiero ${dishEs}! Pon ${ings} con ${amt}… ¡pero somos dos, así que prepara el doble y luego ${r.verb.imperative.es}!`,
-        en: `I want ${dishEn}! Add ${ings} with ${amt}… but there are two of us, so make double and then ${r.verb.imperative.en}!`,
+        es: `¡Quiero ${dishEs}! Pon ${ings} con ${amt}… ¡pero somos dos, así que mide el doble y luego ${r.verb.imperative.es}!`,
+        en: `I want ${dishEn}! Add ${ings} with ${amt}… but there are two of us, so measure double and then ${r.verb.imperative.en}!`,
       },
       {
         es: `¡Hoy cenamos en pareja! Para ${dishEs} usa ${ings}, mide el doble de ${amt} y al final ${r.verb.imperative.es}.`,
@@ -174,7 +342,7 @@ export function recipeSpeech(r: Recipe, lang: Lang, variant = 0): string {
       en: `Make ${dishEn}! Use ${ings}, measure ${amt}, and then ${r.verb.imperative.en}.`,
     },
     {
-      es: `¡Me ${r.dish.plural ? 'apetecen' : 'apetece'} ${dishEs}! Mezcla ${ings} con ${amt} y al final ${r.verb.imperative.es}.`,
+      es: `¡Me ${r.dish.plural ? 'apetecen' : 'apetece'} ${dishEs}! Pon ${ings} con ${amt} y al final ${r.verb.imperative.es}.`,
       en: `I fancy ${dishEn}! Combine ${ings} with ${amt}, and then ${r.verb.imperative.en}.`,
     },
     {
