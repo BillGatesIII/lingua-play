@@ -2,7 +2,8 @@ import { clear } from './dom';
 
 /** Re-render a container but keep keyboard focus on the element with the same data-focus key. */
 export function renderKeepingFocus(container: HTMLElement, build: () => Node, focusTarget?: string): void {
-  const key = (document.activeElement as HTMLElement | null)?.dataset?.focus;
+  const active = document.activeElement as HTMLElement | null;
+  const key = active && container.contains(active) ? active.dataset.focus : undefined;
   const liveRegions = new Map(
     Array.from(container.querySelectorAll<HTMLElement>('[data-live]'), (el) => [el.dataset.live!, el]),
   );

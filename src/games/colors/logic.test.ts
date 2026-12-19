@@ -94,5 +94,12 @@ describe('colors logic', () => {
     expect(svgEl.tagName.toLowerCase()).toBe('svg');
     expect(maskStrokesEl?.children.length).toBe(2);
     expect(brushCursorEl).not.toBeNull();
+
+    // No single point in the chameleon SVG viewBox can complete brush painting on its own
+    for (let x = 0; x <= 260; x += 6) {
+      for (let y = 0; y <= 200; y += 6) {
+        expect(coveredPaintZones([{ x, y }]).size).toBeLessThan(ZONES_TO_COMPLETE);
+      }
+    }
   });
 });

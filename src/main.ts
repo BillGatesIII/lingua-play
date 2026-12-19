@@ -12,8 +12,9 @@ import { stationPage } from './games/station/station';
 import { wordsPage } from './games/words/words';
 import { landingPage } from './pages/landing';
 import type { Page, PageCleanup } from './pages/types';
-import { bindAudioUnlock, playSfx } from './shared/sfx';
-import { loadProgress, updateProgress } from './shared/storage';
+import { finishPlayBreak, loadBreakState } from './shared/playBreak';
+import { bindAudioUnlock, cancelPendingSfx, playSfx } from './shared/sfx';
+import { loadProgress, localDateKey, updateProgress } from './shared/storage';
 import { preloadVoices, stopSpeech } from './shared/voice';
 import { Button } from './ui/components';
 import { h } from './ui/dom';
@@ -44,6 +45,7 @@ bindAudioUnlock();
 preloadVoices();
 
 let cleanup: void | PageCleanup;
+let renderedDate = localDateKey();
 
 function drawHeader() {
   const { sound } = loadProgress().settings;
@@ -51,21 +53,36 @@ function drawHeader() {
     ? (document.activeElement as HTMLElement).dataset.focus
     : undefined;
   const toggleSound = () => {
+    const today = localDateKey();
+    const dayRolledOver = today !== renderedDate;
     const next = !loadProgress().settings.sound;
     updateProgress((p) => { p.settings = { sound: next }; });
-    if (!next) stopSpeech();
-    else playSfx('pop');
+    if (!next) {
+      cancelPendingSfx();
+      stopSpeech();
+    } else {
+      playSfx('pop');
+    }
+    if (dayRolledOver) {
+      render();
+      return;
+    }
     drawHeader();
   };
   header.replaceChildren(
-    h('a', { class: 'logo', href: '#/' }, h('span', { 'aria-hidden': 'true' }, '🦜 '), 'Lingua Play'),
+    h('a', {
+      class: 'logo',
+      href: '#/',
+      onclick: () => {
+        if (loadBreakState().resting) finishPlayBreak();
+      },
+    }, h('span', { 'aria-hidden': 'true' }, '🦜 '), 'Lingua Play'),
     h('div', { class: 'toolbar' },
       Button(sound ? '🔊 Sonido' : '🔇 Silencio', {
         variant: 'ghost',
         pressed: sound,
         focusKey: 'sound-toggle',
-        ariaLabel: sound ? 'Silenciar sonidos y voces' : 'Activar sonidos y voces',
-        voiceHover: sound ? 'Sound on' : 'Sound off',
+        ariaLabel: 'Sonido y voces',
         onClick: toggleSound,
       })),
   );
@@ -76,7 +93,11 @@ function drawHeader() {
 }
 
 function render() {
-  if (typeof cleanup === 'function') cleanup();
+  const prevCleanup = cleanup;
+  cleanup = undefined;
+  if (typeof prevCleanup === 'function') prevCleanup();
+  stopSpeech();
+  renderedDate = localDateKey();
   document.documentElement.lang = 'es';
   drawHeader();
   main.replaceChildren();
@@ -86,7 +107,6 @@ function render() {
 }
 
 window.addEventListener('hashchange', () => {
-  stopSpeech();
   render();
   main.focus();
   window.scrollTo(0, 0);

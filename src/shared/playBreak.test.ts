@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  ROUNDS_BEFORE_BREAK, completeGameRound, dismissPlayBreak, finishPlayBreak,
+  PLAY_BREAK_KEY, ROUNDS_BEFORE_BREAK, completeGameRound, dismissPlayBreak, finishPlayBreak,
   loadBreakState, resetBreakState, startPlayBreak,
 } from './playBreak';
 
@@ -54,5 +54,22 @@ describe('playBreak', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('clears leftover resting state when completing a new round and resets legacy entries missing sessionDate', async () => {
+    completeGameRound();
+    completeGameRound();
+    startPlayBreak();
+    expect(loadBreakState().resting).toBe(true);
+
+    const afterNewRound = completeGameRound();
+    expect(afterNewRound.state.resting).toBe(false);
+    expect(afterNewRound.state.roundsSinceBreak).toBe(1);
+
+    // Cold load from localStorage with missing sessionDate resets stale resting state
+    vi.resetModules();
+    localStorage.setItem(PLAY_BREAK_KEY, JSON.stringify({ roundsSinceBreak: 2, totalBreaks: 1, resting: true }));
+    const freshMod = await import('./playBreak');
+    expect(freshMod.loadBreakState()).toEqual({ roundsSinceBreak: 0, totalBreaks: 0, resting: false });
   });
 });

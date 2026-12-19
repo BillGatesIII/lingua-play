@@ -53,6 +53,8 @@ export const recipePage: Page = (ctx) => {
         topic: ing.name.en,
         coalesceKey: 'recipe-ing',
       });
+    } else {
+      cancelPendingCoalesce('recipe-ing');
     }
     say(null);
   }
@@ -68,7 +70,7 @@ export const recipePage: Page = (ctx) => {
       topic: `recipe-q-${recipe.liquid.id}-${quarters}`,
       coalesceKey: 'recipe-jug',
     });
-    say(null);
+    say(null, quarters >= recipe.maxQuarters ? 'empty-jug' : undefined);
   }
 
   function tryVerb(verbId: VerbId, anchor?: HTMLElement) {
@@ -93,6 +95,7 @@ export const recipePage: Page = (ctx) => {
   }
 
   function nextDish() {
+    if (!solved || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= RECIPES_PER_ROUND) {
@@ -166,13 +169,16 @@ export const recipePage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'peach',
           title: '¡Cocina cerrada por hoy! 👨‍🍳',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'platos' }, cooked.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'platos' }, cooked.join(' ')),
           body: 'Todos los amigos terminaron felices y con la barriga llena.',
           againLabel: 'Cocinar otra vez',
           againVoice: 'Cook again',
           againFocusKey: 'another-kitchen',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus^="ing-"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }
@@ -205,7 +211,7 @@ export const recipePage: Page = (ctx) => {
             disabled: solved || quarters === 0,
             focusKey: 'empty-jug',
             voiceHover: 'Empty',
-            onClick: () => { cancelPendingCoalesce(); playSfx('remove'); quarters = 0; say(null); },
+            onClick: () => { cancelPendingCoalesce(); playSfx('remove'); quarters = 0; say(null, 'scoop-1'); },
           }),
         ),
       );

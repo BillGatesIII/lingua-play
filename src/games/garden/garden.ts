@@ -55,10 +55,12 @@ export const gardenPage: Page = (ctx) => {
       speakEnglish(director.encourage(advice.hint, advice.first), { anchor, mode: 'event' });
       message = oops.text.es;
     }
-    draw(solved ? 'next-pattern' : undefined);
+    const nextChoice = puzzle.choices.find((c) => !triedWrong.has(c));
+    draw(solved ? 'next-pattern' : nextChoice !== undefined ? `choice-${nextChoice}` : undefined);
   }
 
   function next() {
+    if (!solved || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= GARDEN_LENGTH) {
@@ -100,19 +102,22 @@ export const gardenPage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'leaf',
           title: '¡Qué jardín tan bonito! 🌼',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'flores' }, flowers.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'flores' }, flowers.join(' ')),
           body: 'Las abejas y las flores te dan las gracias. ¡Vuelve cuando quieras!',
           againLabel: 'Otra vez',
           againVoice: 'Play again',
           againFocusKey: 'play-again',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus^="choice-"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }
 
       const seqLabel = puzzle.slots
-        .map((v) => (v === null ? 'desconocido' : String(v)))
+        .map((v) => (v === null ? (solved ? String(puzzle.answer) : 'desconocido') : String(v)))
         .join(', ');
 
       const pots = puzzle.slots.map((value, i) => {
@@ -142,7 +147,7 @@ export const gardenPage: Page = (ctx) => {
           englishText: puzzle.instruction.en,
         }),
         Panel('🪴 Planta el paquete de semillas correcto', [
-          h('div', { class: 'flower-sequence', 'aria-label': `Secuencia: ${seqLabel}` }, ...pots),
+          h('div', { class: 'flower-sequence', role: 'group', 'aria-label': `Secuencia: ${seqLabel}` }, ...pots),
           h('div', { class: 'number-choices' }, ...puzzle.choices.map((value) => {
             const wrongBadge = triedWrong.get(value);
             return Button(`${wrongBadge ?? '🌱'} ${value}`, {

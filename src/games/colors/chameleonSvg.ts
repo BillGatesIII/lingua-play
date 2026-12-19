@@ -36,7 +36,7 @@ export const PAINT_ZONES: readonly BrushPoint[] = [
 ];
 
 export const BRUSH_RADIUS = 28;
-export const ZONE_HIT_RADIUS = 38;
+export const ZONE_HIT_RADIUS = 24;
 export const ZONES_TO_COMPLETE = 4;
 
 const DARK_COLORS = new Set<ColorId>(['black', 'navy', 'maroon', 'darkgreen']);

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearProgress, updateProgress } from './storage';
-import { playSfx, resetSfxForTest } from './sfx';
+import { cancelPendingSfx, playSfx, resetSfxForTest } from './sfx';
 import { resetSpeechSession } from './speechDirector';
-import { addHoverVoice, cleanSpeechText, pickEnglishVoice, speakEnglish, stopSpeech } from './voice';
+import { addHoverVoice, cancelPendingCoalesce, cleanSpeechText, pickEnglishVoice, speakEnglish, stopSpeech } from './voice';
 
 describe('voice & speech bubble', () => {
   beforeEach(() => {
@@ -462,5 +462,168 @@ describe('voice & speech bubble', () => {
     vi.stubGlobal('AudioContext', vi.fn(function () { return mockCtx2; }));
     playSfx('pop');
     expect(oscStart2).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops stale or superseded SFX queued while AudioContext is suspended', async () => {
+    const resolvers: (() => void)[] = [];
+    const oscStart = vi.fn();
+    const mockCtx = {
+      state: 'suspended' as AudioContextState,
+      currentTime: 0.05,
+      destination: {},
+      resume: vi.fn(() => new Promise<void>((res) => {
+        resolvers.push(() => {
+          mockCtx.state = 'running';
+          res();
+        });
+      })),
+      createOscillator: vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: oscStart,
+        stop: vi.fn(),
+        onended: null as (() => void) | null,
+      })),
+      createGain: vi.fn(() => ({
+        gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    };
+    vi.stubGlobal('AudioContext', vi.fn(function () { return mockCtx; }));
+
+    // Multiple rapid calls while suspended only play the latest once resume resolves
+    playSfx('pop');
+    playSfx('pop');
+    playSfx('pop');
+    for (const r of resolvers.splice(0)) r();
+    await Promise.resolve();
+    expect(oscStart).toHaveBeenCalledTimes(1);
+
+    // Stale SFX after TTL (> 350ms) is dropped
+    mockCtx.state = 'suspended';
+    playSfx('pop');
+    vi.advanceTimersByTime(500);
+    for (const r of resolvers.splice(0)) r();
+    await Promise.resolve();
+    expect(oscStart).toHaveBeenCalledTimes(1);
+
+    // Mute + quick unmute via cancelPendingSfx drops pre-mute SFX
+    mockCtx.state = 'suspended';
+    playSfx('pop');
+    cancelPendingSfx();
+    for (const r of resolvers.splice(0)) r();
+    await Promise.resolve();
+    expect(oscStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks hover timer ownership, recovers from sync synth.speak throws, and keeps cached voices on empty voiceschanged', () => {
+    const voicesChangedListeners: (() => void)[] = [];
+    const ukVoice = { name: 'Google UK English Female', lang: 'en-GB', localService: false } as SpeechSynthesisVoice;
+    let voiceList: SpeechSynthesisVoice[] = [ukVoice];
+    let shouldThrow = true;
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) { this.text = t; }
+    }
+    const speak = vi.fn((_u: MockUtterance) => {
+      if (shouldThrow) {
+        shouldThrow = false;
+        throw new Error('sync synth error');
+      }
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: false,
+        pending: false,
+        speak,
+        cancel: vi.fn(),
+        getVoices: () => voiceList,
+        addEventListener: (_type: string, cb: () => void) => { voicesChangedListeners.push(cb); },
+      },
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+
+    // Sync throw does not burn SAME_TEXT_COOLDOWN_MS on immediate retry
+    speakEnglish('apple', { mode: 'hover' });
+    expect(speak).toHaveBeenCalledTimes(1);
+    speakEnglish('apple', { mode: 'hover' });
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(speak.mock.calls[1][0].voice).toBe(ukVoice);
+
+    // Empty voiceschanged event preserves cached voices
+    voiceList = [];
+    for (const cb of voicesChangedListeners) cb();
+    vi.advanceTimersByTime(10000);
+    speakEnglish('pear', { mode: 'click' });
+    expect(speak.mock.calls[2][0].voice).toBe(ukVoice);
+
+    // pointerleave on A does not cancel a newer pending hover on B
+    vi.advanceTimersByTime(10000);
+    const btnA = document.createElement('button');
+    const btnB = document.createElement('button');
+    document.body.append(btnA, btnB);
+    addHoverVoice(btnA, 'carrot', 150);
+    addHoverVoice(btnB, 'banana', 150);
+    btnA.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
+    btnB.dispatchEvent(new MouseEvent('pointerenter', { bubbles: false }));
+    btnA.dispatchEvent(new MouseEvent('pointerleave', { bubbles: false }));
+    vi.advanceTimersByTime(200);
+    expect(speak).toHaveBeenCalledTimes(4);
+    expect(speak.mock.calls[3][0].text).toBe('banana');
+    delete (window as unknown as Record<string, unknown>).speechSynthesis;
+  });
+
+  it('expires stuck priority speech via watchdog even when synth.speaking stays true, and scopes cancelPendingCoalesce by key', () => {
+    class MockUtterance {
+      text: string;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) { this.text = t; }
+    }
+    const speak = vi.fn((_u: MockUtterance) => {});
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: true,
+        pending: false,
+        speak,
+        cancel: vi.fn(),
+        getVoices: () => [],
+      },
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      // Stuck speaking=true blocks hover initially, then unblocks after PRIORITY_UTTERANCE_MAX_MS (15s)
+      speakEnglish('Train departs', { mode: 'click' });
+      expect(speak).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(2000);
+      speakEnglish('apple', { mode: 'hover' });
+      expect(speak).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(14_000);
+      speakEnglish('apple', { mode: 'hover' });
+      expect(speak).toHaveBeenCalledTimes(2);
+
+      // cancelPendingCoalesce(key) only cancels matching key
+      speakEnglish('half a cup of milk', { mode: 'click', role: 'step', coalesceKey: 'recipe-jug' });
+      cancelPendingCoalesce('recipe-ing');
+      vi.advanceTimersByTime(500);
+      expect(speak).toHaveBeenCalledTimes(3);
+      expect(speak.mock.calls[2][0].text).toBe('half a cup of milk');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
+    }
   });
 });

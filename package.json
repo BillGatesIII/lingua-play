@@ -12,9 +12,9 @@
     "deploy:t630": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-t630.ps1"
   },
   "devDependencies": {
-    "jsdom": "^30.1.3",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

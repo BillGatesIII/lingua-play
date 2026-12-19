@@ -141,7 +141,7 @@ export function generateOrder(rng: Rng, index: number): Order {
     .slice(0, lineCount)
     .map((product) => ({ product, qty: randInt(rng, 1, maxQty), phrase: 'count' as LinePhrase }));
 
-  if (index === 1 && lines[0].qty <= 3) {
+  if (index === 1 && lines[0].qty <= 3 && lines[0].product.id !== 'bread') {
     lines[0].qty = 2;
     lines[0].phrase = 'pair';
   } else if (index === 2 && lines.length >= 2) {
@@ -228,30 +228,35 @@ export function basketMistake(order: Order, basket: Basket, rng: Rng): Bi {
   const wanted = new Map(order.lines.map((l) => [l.product.id, l.qty]));
   const extra = Object.keys(basket).find((id) => basket[id] > 0 && !wanted.has(id));
   if (extra) {
-    const p = byId.get(extra)!;
-    return pick(rng, [
-      {
-        es: `¡Ups! ${p.emoji} Nadie pidió ${p.es.many}. ¡Ahora el cliente se ríe a carcajadas!`,
-        en: `Oops! ${p.emoji} Nobody asked for ${p.en.many}. Now the customer is laughing out loud!`,
-      },
-      {
-        es: `${p.emoji} ¡Sorpresa! Se colaron ${p.es.many} en la bolsa sin permiso.`,
-        en: `${p.emoji} Surprise! Some ${p.en.many} sneaked into the bag!`,
-      },
-      {
-        es: `😄 ${p.emoji} «¿${capitalize(p.es.many)}? ¡Qué broma!», dice el cliente.`,
-        en: `😄 ${p.emoji} "${capitalize(p.en.many)}? What a funny surprise!" laughs the customer.`,
-      },
-    ]);
+    const p = byId.get(extra);
+    if (p) {
+      return pick(rng, [
+        {
+          es: `¡Ups! ${p.emoji} Nadie pidió ${p.es.many}. ¡Ahora el cliente se ríe a carcajadas!`,
+          en: `Oops! ${p.emoji} Nobody asked for ${p.en.many}. Now the customer is laughing out loud!`,
+        },
+        {
+          es: `${p.emoji} ¡Sorpresa! Se colaron ${p.es.many} en la bolsa sin permiso.`,
+          en: `${p.emoji} Surprise! Some ${p.en.many} sneaked into the bag!`,
+        },
+        {
+          es: `😄 ${p.emoji} «¿${capitalize(p.es.many)}? ¡Qué broma!», dice el cliente.`,
+          en: `😄 ${p.emoji} "${capitalize(p.en.many)}? What a funny surprise!" laughs the customer.`,
+        },
+      ]);
+    }
   }
   for (const [id, qty] of wanted) {
     const have = basket[id] ?? 0;
     const p = byId.get(id)!;
     if (have > qty) {
+      const cuantas = p.gender === 'f' ? 'Cuántas' : 'Cuántos';
+      const pron = p.gender === 'f' ? 'las' : 'los';
+      const tantas = p.gender === 'f' ? 'tantas' : 'tantos';
       return pick(rng, [
-        { es: `¡Cuántos ${p.es.many}! ${p.emoji.repeat(Math.min(have, 8))} ¡Se los pone de sombrero!`, en: `So many ${p.en.many}! ${p.emoji.repeat(Math.min(have, 8))} They are wearing them as a hat!` },
+        { es: `¡${cuantas} ${p.es.many}! ${p.emoji.repeat(Math.min(have, 8))} ¡Se ${pron} pone de sombrero!`, en: `So many ${p.en.many}! ${p.emoji.repeat(Math.min(have, 8))} They are wearing them as a hat!` },
         { es: `${p.emoji} ¡Qué montón de ${p.es.many}! No caben en la bolsa.`, en: `${p.emoji} What a pile of ${p.en.many}! They do not fit in the bag.` },
-        { es: `${p.emoji} ¡La bolsa va a explotar con tantos ${p.es.many}!`, en: `${p.emoji} The bag is bursting with so many ${p.en.many}!` },
+        { es: `${p.emoji} ¡La bolsa va a explotar con ${tantas} ${p.es.many}!`, en: `${p.emoji} The bag is bursting with so many ${p.en.many}!` },
       ]);
     }
     if (have < qty) {

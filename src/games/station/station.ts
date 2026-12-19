@@ -86,6 +86,7 @@ export const stationPage: Page = (ctx) => {
   }
 
   function nextTrain() {
+    if (!solved || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= TRAINS_PER_ROUND) {
@@ -235,7 +236,7 @@ export const stationPage: Page = (ctx) => {
       'data-focus': 'station-clock',
       'aria-label': clockAria(),
       onkeydown: (e: KeyboardEvent) => {
-        if (closed) return;
+        if (closed || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           playSfx('tick');
@@ -262,6 +263,7 @@ export const stationPage: Page = (ctx) => {
     let dragging: HandKind | null = null;
     let activePointerId: number | null = null;
     let movedDuringDrag = false;
+    let pointerDownHadButtons = false;
     let startClock = { ...clock };
 
     addHoverVoice(wrapper, () => (dragging ? '' : timeText(clock, 'en')), {
@@ -323,6 +325,7 @@ export const stationPage: Page = (ctx) => {
       dragging = pickHand(e, pt);
       activePointerId = e.pointerId;
       movedDuringDrag = false;
+      pointerDownHadButtons = e.buttons !== 0;
       startClock = { ...clock };
       wrapper.classList.add('clock-wrap--dragging');
       (dragging === 'hour' ? hourGroup : minGroup).classList.add('clock-hand-group--active');
@@ -337,10 +340,14 @@ export const stationPage: Page = (ctx) => {
     clockSvg.addEventListener('pointermove', (e: PointerEvent) => {
       if (!dragging) return;
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      if (e.pointerType === 'mouse' && pointerDownHadButtons && e.buttons === 0) {
+        endDrag(e, true);
+        return;
+      }
       applyPointerAngle(dragging, pointerToSvg(e));
     });
 
-    const endDrag = (e: PointerEvent) => {
+    const endDrag = (e: PointerEvent, cancelled = false) => {
       if (!dragging) return;
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
       const endedHand = dragging;
@@ -353,6 +360,7 @@ export const stationPage: Page = (ctx) => {
       } catch {
         /* ignore */
       }
+      if (cancelled || e.type === 'pointercancel' || e.type === 'lostpointercapture') return;
       if (movedDuringDrag || !sameTime(startClock, clock)) {
         speakEnglish(timeText(clock, 'en'), {
           anchor: wrapper,
@@ -370,8 +378,9 @@ export const stationPage: Page = (ctx) => {
       }
     };
 
-    clockSvg.addEventListener('pointerup', endDrag);
-    clockSvg.addEventListener('pointercancel', endDrag);
+    clockSvg.addEventListener('pointerup', (e: PointerEvent) => endDrag(e));
+    clockSvg.addEventListener('pointercancel', (e: PointerEvent) => endDrag(e, true));
+    clockSvg.addEventListener('lostpointercapture', (e: PointerEvent) => endDrag(e, true));
 
     return wrapper;
   }
@@ -389,13 +398,16 @@ export const stationPage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'berry',
           title: '¡Todos los trenes en marcha! 🚂',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'sellos' }, stamps.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'sellos' }, stamps.join(' ')),
           body: 'Buen trabajo en la estación central. ¡Vuelve cuando quieras!',
           againLabel: 'Otro turno',
           againVoice: 'Another shift',
           againFocusKey: 'another-shift',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus="station-clock"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }

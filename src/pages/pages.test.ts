@@ -9,10 +9,11 @@ import { recipePage } from '../games/recipe/recipe';
 import { stationPage } from '../games/station/station';
 import { wordsPage } from '../games/words/words';
 import { completeGameRound, loadBreakState, resetBreakState, startPlayBreak } from '../shared/playBreak';
-import { resetSpeechSession } from '../shared/speechDirector';
+import { resetParrotGreeting, resetSpeechSession } from '../shared/speechDirector';
 import { clearProgress, loadProgress, updateProgress } from '../shared/storage';
 import { stopSpeech } from '../shared/voice';
 import { Button, SpeakButton } from '../ui/components';
+import { EndCard } from '../ui/gameShell';
 import { landingPage } from './landing';
 import type { Page } from './types';
 
@@ -20,8 +21,10 @@ describe('pages smoke & Spanish UI rendering', () => {
   beforeEach(() => {
     localStorage.clear();
     clearProgress();
+    resetBreakState();
     stopSpeech();
     resetSpeechSession();
+    resetParrotGreeting();
     document.body.innerHTML = '';
   });
 
@@ -153,6 +156,7 @@ describe('pages smoke & Spanish UI rendering', () => {
 
       if (typeof cleanup === 'function') cleanup();
     } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
@@ -241,16 +245,20 @@ describe('pages smoke & Spanish UI rendering', () => {
         pointerId,
       });
 
-    // Touch tap with slight sub-7px jitter keeps floating brush hidden and tap-paints on pointerup
+    // Touch tap with slight sub-7px jitter keeps floating brush hidden and tap-paints on pointerup (not pointerdown)
+    const beforePaintMsg = root.querySelector('[data-live="message"]')?.textContent;
     paintCanvas.dispatchEvent(ptr('pointerdown', 130, 100, 'touch', 2));
+    expect(paintCanvas.isConnected).toBe(true);
+    expect(root.querySelector('[data-live="message"]')?.textContent).toBe(beforePaintMsg);
     expect(paintSvg.querySelector('[data-role="brush-cursor"]')?.getAttribute('opacity')).toBe('0');
     for (let i = 0; i < 4; i++) {
       paintCanvas.dispatchEvent(ptr('pointermove', 133, 102, 'touch', 2));
     }
     paintCanvas.dispatchEvent(ptr('pointerup', 133, 102, 'touch', 2));
+    expect(root.querySelector('[data-live="message"]')?.textContent).not.toBe(beforePaintMsg);
     expect(root.querySelector('[data-live="message"]')?.textContent).toContain('azul');
 
-    // Dragging brush across zones appends SVG mask strokes and paints on completion
+    // Dragging brush across zones appends SVG mask strokes and paints on completion (even after >160 background dabs)
     resetOrAdvance();
     root.querySelector<HTMLButtonElement>('[data-focus="pot-yellow"]')!.click();
     const dragCanvas = root.querySelector<HTMLElement>('[data-focus="chameleon-canvas"]')!;
@@ -258,9 +266,17 @@ describe('pages smoke & Spanish UI rendering', () => {
     vi.spyOn(dragSvg, 'getBoundingClientRect').mockReturnValue({
       left: 0, top: 0, right: 260, bottom: 200, width: 260, height: 200, x: 0, y: 0, toJSON: () => ({}),
     });
+    // Doodle 170 dabs in corner outside the chameleon zones, then drag across PAINT_ZONES
+    dragCanvas.dispatchEvent(ptr('pointerdown', 5, 5));
+    for (let i = 0; i < 170; i++) {
+      dragCanvas.dispatchEvent(ptr('pointermove', i % 2 === 0 ? 5 : 20, 5));
+    }
+    expect(dragSvg.querySelector('.chameleon-mask-strokes')?.children.length).toBeLessThanOrEqual(160);
+    expect(dragCanvas.isConnected).toBe(true);
+    dragCanvas.dispatchEvent(ptr('pointerup', 20, 5));
+
     dragCanvas.dispatchEvent(ptr('pointerdown', PAINT_ZONES[0].x, PAINT_ZONES[0].y));
     expect(dragSvg.querySelector('[data-role="brush-cursor"]')?.getAttribute('opacity')).toBe('1');
-    expect(dragSvg.querySelector('.chameleon-mask-strokes')?.children.length).toBeGreaterThanOrEqual(1);
     for (const pt of PAINT_ZONES.slice(1)) {
       dragCanvas.dispatchEvent(ptr('pointermove', pt.x, pt.y));
     }
@@ -609,6 +625,252 @@ describe('pages smoke & Spanish UI rendering', () => {
       }
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('EndCard only dismisses play-break counter when the break nudge is active and moves focus across break toggles', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    completeGameRound(); // roundsSinceBreak === 1 (< ROUNDS_BEFORE_BREAK)
+    let breakFocus: string | undefined;
+    const card1 = EndCard({
+      title: 'Ronda 1',
+      art: document.createElement('div'),
+      body: 'Bien',
+      againLabel: 'Otra vez',
+      againVoice: 'Play again',
+      againFocusKey: 'play-again',
+      onAgain: () => {},
+      onBreakChange: (nextFocus) => { breakFocus = nextFocus; },
+    });
+    root.append(card1);
+    expect(root.querySelector('.break-nudge')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-focus="play-again"]')!.click();
+    // Must stay 1 so the second round can reach ROUNDS_BEFORE_BREAK (2)
+    expect(loadBreakState().roundsSinceBreak).toBe(1);
+
+    // Round 2 triggers the break nudge
+    completeGameRound();
+    expect(loadBreakState().roundsSinceBreak).toBe(2);
+    root.replaceChildren(EndCard({
+      title: 'Ronda 2',
+      art: document.createElement('div'),
+      body: 'Genial',
+      againLabel: 'Otra vez',
+      againVoice: 'Play again',
+      againFocusKey: 'play-again',
+      onAgain: () => {},
+      onBreakChange: (nextFocus) => { breakFocus = nextFocus; },
+    }));
+    expect(root.querySelector('.break-nudge')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-focus="take-break"]')!.click();
+    expect(loadBreakState().resting).toBe(true);
+    expect(breakFocus).toBe('break-done');
+
+    root.replaceChildren(EndCard({
+      title: 'Ronda 2',
+      art: document.createElement('div'),
+      body: 'Genial',
+      againLabel: 'Otra vez',
+      againVoice: 'Play again',
+      againFocusKey: 'play-again',
+      onAgain: () => {},
+      onBreakChange: (nextFocus) => { breakFocus = nextFocus; },
+    }));
+    root.querySelector<HTMLButtonElement>('[data-focus="break-done"]')!.click();
+    expect(loadBreakState().resting).toBe(false);
+    expect(breakFocus).toBe('play-again');
+
+    // Clicking play-again when break nudge IS active resets roundsSinceBreak to 0
+    completeGameRound();
+    completeGameRound();
+    root.replaceChildren(EndCard({
+      title: 'Ronda 4',
+      art: document.createElement('div'),
+      body: 'Genial',
+      againLabel: 'Otra vez',
+      againVoice: 'Play again',
+      againFocusKey: 'play-again',
+      onAgain: () => {},
+    }));
+    root.querySelector<HTMLButtonElement>('[data-focus="play-again"]')!.click();
+    expect(loadBreakState().roundsSinceBreak).toBe(0);
+  });
+
+  it('recovers Train Station clock drag after lostpointercapture and stays quiet on pointercancel', () => {
+    const speak = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speaking: false, pending: false, speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const root = document.createElement('main');
+      document.body.append(root);
+      stationPage({ root, refresh: () => {} });
+
+      const clockSvg = root.querySelector<SVGSVGElement>('.clock-svg')!;
+      const wrap = root.querySelector<HTMLElement>('[data-focus="station-clock"]')!;
+      const hourKnob = root.querySelector<SVGCircleElement>('.clock-knob--hour')!;
+      vi.spyOn(clockSvg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, right: 240, bottom: 240, width: 240, height: 240, x: 0, y: 0, toJSON: () => ({}),
+      });
+      const ptr = (type: string, x: number, y: number, pointerId = 1) =>
+        Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }), {
+          pointerType: 'mouse',
+          pointerId,
+        });
+
+      const hx = Number(hourKnob.getAttribute('cx'));
+      const hy = Number(hourKnob.getAttribute('cy'));
+      hourKnob.dispatchEvent(ptr('pointerdown', hx, hy, 1));
+      expect(wrap.classList.contains('clock-wrap--dragging')).toBe(true);
+      clockSvg.dispatchEvent(ptr('lostpointercapture', hx, hy, 1));
+      expect(wrap.classList.contains('clock-wrap--dragging')).toBe(false);
+      expect(speak).not.toHaveBeenCalled();
+
+      // pointercancel also aborts cleanly without speaking
+      hourKnob.dispatchEvent(ptr('pointerdown', hx, hy, 2));
+      clockSvg.dispatchEvent(ptr('pointercancel', hx, hy, 2));
+      expect(wrap.classList.contains('clock-wrap--dragging')).toBe(false);
+      expect(speak).not.toHaveBeenCalled();
+
+      // Subsequent drag with a new pointerId works cleanly
+      hourKnob.dispatchEvent(ptr('pointerdown', hx, hy, 3));
+      clockSvg.dispatchEvent(ptr('pointermove', 200, 120, 3));
+      clockSvg.dispatchEvent(ptr('pointerup', 200, 120, 3));
+      expect(wrap.getAttribute('aria-label')).toContain('3:00');
+
+      // Alt+ArrowLeft shortcut is not swallowed by clock onkeydown
+      const altKey = new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+      wrap.dispatchEvent(altKey);
+      expect(altKey.defaultPrevented).toBe(false);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('cancels pending coalesced ingredient speech in Recipe Lab when removing within 420ms without cancelling jug speech', () => {
+    vi.useFakeTimers();
+    const speak = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { speaking: false, pending: false, speak, cancel: vi.fn(), getVoices: () => [] },
+    });
+    class MockUtterance {
+      text: string;
+      constructor(t: string) { this.text = t; }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const root = document.createElement('main');
+      document.body.append(root);
+      recipePage({ root, refresh: () => {} });
+
+      const firstIng = root.querySelector<HTMLButtonElement>('[data-focus^="ing-"]')!;
+      const focusKey = firstIng.dataset.focus!;
+      firstIng.click();
+      vi.advanceTimersByTime(150);
+      root.querySelector<HTMLButtonElement>(`[data-focus="${focusKey}"]`)!.click();
+      vi.advanceTimersByTime(500);
+      expect(speak).not.toHaveBeenCalled();
+
+      // Removing an ingredient does not cancel an active coalesced jug measurement
+      root.querySelector<HTMLButtonElement>(`[data-focus="${focusKey}"]`)!.click();
+      root.querySelector<HTMLButtonElement>('[data-focus^="scoop-"]')!.click();
+      vi.advanceTimersByTime(150);
+      root.querySelector<HTMLButtonElement>(`[data-focus="${focusKey}"]`)!.click();
+      vi.advanceTimersByTime(500);
+      expect(speak).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('sets spellcheck="false", disclosure ARIA, and guards against stale async clipboard resolves on landing', async () => {
+    updateProgress((p) => { p.market.stickers = ['🍎']; });
+    const root = document.createElement('main');
+    document.body.append(root);
+    const cleanup = landingPage({ root, refresh: () => {} });
+
+    const origDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let resolveCopy!: () => void;
+    const writeText = vi.fn(() => new Promise<void>((res) => { resolveCopy = res; }));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const toggleBtn = root.querySelector<HTMLButtonElement>('[data-focus="code-toggle"]')!;
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(toggleBtn.getAttribute('aria-controls')).toBeNull();
+      toggleBtn.click();
+
+      const openToggle = root.querySelector<HTMLButtonElement>('[data-focus="code-toggle"]')!;
+      expect(openToggle.getAttribute('aria-expanded')).toBe('true');
+      expect(openToggle.getAttribute('aria-controls')).toBe('album-code-panel');
+      const input = root.querySelector<HTMLInputElement>('#album-code-input')!;
+      expect(input.getAttribute('spellcheck')).toBe('false');
+
+      // Start copying code A, then close and reopen the panel before writeText resolves
+      root.querySelector<HTMLButtonElement>('[data-focus="copy-code"]')!.click();
+      expect(writeText).toHaveBeenCalledTimes(1);
+      openToggle.click(); // close
+      root.querySelector<HTMLButtonElement>('[data-focus="code-toggle"]')!.click(); // reopen
+      resolveCopy();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(root.querySelector('[data-focus="copy-code"]')?.textContent).not.toContain('¡Copiado!');
+    } finally {
+      if (origDescriptor) Object.defineProperty(navigator, 'clipboard', origDescriptor);
+      else delete (navigator as unknown as Record<string, unknown>).clipboard;
+      if (typeof cleanup === 'function') cleanup();
+    }
+  });
+
+  it('updates Detective rule-out button aria-label cleanly without conflicting aria-pressed', () => {
+    const detRoot = document.createElement('main');
+    document.body.append(detRoot);
+    detectivePage({ root: detRoot, refresh: () => {} });
+    const clearBtn = detRoot.querySelector<HTMLButtonElement>('[data-focus^="clear-"]')!;
+    const key = clearBtn.dataset.focus!;
+    expect(clearBtn.getAttribute('aria-label')).toContain('Descartar');
+    expect(clearBtn.getAttribute('aria-pressed')).toBeNull();
+    clearBtn.click();
+    const afterBtn = detRoot.querySelector<HTMLButtonElement>(`[data-focus="${key}"]`)!;
+    expect(afterBtn.getAttribute('aria-label')).toContain('Volver');
+    expect(afterBtn.getAttribute('aria-pressed')).toBeNull();
+  });
+
+  it('ignores repeated keydown events in Compass Island while handling fresh directional keypresses', () => {
+    const compRoot = document.createElement('main');
+    document.body.append(compRoot);
+    const cleanup = compassPage({ root: compRoot, refresh: () => {} });
+    try {
+      // Pick a guaranteed-open adjacent direction from rendered cell-* buttons
+      const openCell = compRoot.querySelector<HTMLButtonElement>('[data-focus^="cell-"]')!;
+      const label = openCell.getAttribute('aria-label') ?? '';
+      const keyForCell = label.startsWith('norte') ? 'ArrowUp'
+        : label.startsWith('sur') ? 'ArrowDown'
+        : label.startsWith('este') ? 'ArrowRight'
+        : 'ArrowLeft';
+
+      const beforeLabel = compRoot.querySelector('[role="region"]')?.getAttribute('aria-label');
+      const repeatEvt = new KeyboardEvent('keydown', { key: keyForCell, repeat: true, bubbles: true, cancelable: true });
+      document.dispatchEvent(repeatEvt);
+      expect(repeatEvt.defaultPrevented).toBe(false);
+      expect(compRoot.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe(beforeLabel);
+
+      const moveEvt = new KeyboardEvent('keydown', { key: keyForCell, repeat: false, bubbles: true, cancelable: true });
+      document.dispatchEvent(moveEvt);
+      expect(moveEvt.defaultPrevented).toBe(true);
+      expect(compRoot.querySelector('[role="region"]')?.getAttribute('aria-label')).not.toBe(beforeLabel);
+    } finally {
+      if (typeof cleanup === 'function') cleanup();
     }
   });
 });

@@ -106,5 +106,33 @@ describe('market logic', () => {
       expect(changeFeedback('too-much', mulberry32(seed)).en).toMatch(/coins|change/);
       expect(changeFeedback('too-little', mulberry32(seed)).en).toMatch(/coins|change/);
     }
+
+    // Feminine products use feminine Spanish agreement when there are too many in the basket
+    for (const p of PRODUCTS.filter((item) => item.gender === 'f')) {
+      const femOrder = {
+        lines: [{ product: p, qty: 1, phrase: 'count' as const }],
+        total: p.price,
+        discount: 0,
+        paid: 5,
+        change: 5 - p.price,
+      };
+      const femMsgs: string[] = [];
+      for (let seed = 0; seed < 20; seed++) {
+        const msg = basketMistake(femOrder, { [p.id]: 3 }, mulberry32(seed));
+        expect(msg.es).not.toMatch(/Cuántos|Se los|tantos/);
+        femMsgs.push(msg.es);
+      }
+      expect(femMsgs.some((m) => /Cuántas|Se las|tantas/.test(m))).toBe(true);
+    }
+
+    // Unknown extra keys do not crash basketMistake
+    expect(() => basketMistake(order, { unknown_item: 1 }, mulberry32(1))).not.toThrow();
+
+    // Bread is never phrased as "a pair of loaves of bread"
+    const pairRng = mulberry32(101);
+    for (let n = 0; n < 40; n++) {
+      const o = generateOrder(pairRng, 1);
+      expect(orderSpeech(o, 'en')).not.toContain('a pair of loaves of bread');
+    }
   });
 });

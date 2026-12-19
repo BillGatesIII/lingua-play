@@ -9,14 +9,16 @@ export interface ButtonOptions {
   onClick?: (e: MouseEvent) => void;
   ariaLabel?: string;
   pressed?: boolean;
+  expanded?: boolean;
+  controls?: string;
   disabled?: boolean;
   large?: boolean;
   href?: string;
   className?: string;
   focusKey?: string;
-  /** Optional English phrase shown/spoken on mouseover (with speech bubble). */
+  /** Optional English phrase shown/spoken on mouseover when `voiceRole` is not `'chrome'`. */
   voiceHover?: string | (() => string);
-  /** Speech role for hover: defaults to 'chrome' (silent bubble) so UI controls don't nag. */
+  /** Speech role for hover: defaults to `'chrome'` (quiet UI control). */
   voiceRole?: VoiceRole;
 }
 
@@ -34,12 +36,15 @@ export function Button(content: Child | Child[], o: ButtonOptions = {}): HTMLEle
           onclick: o.onClick,
           'aria-label': o.ariaLabel,
           'aria-pressed': o.pressed === undefined ? undefined : String(o.pressed),
+          'aria-expanded': o.expanded === undefined ? undefined : String(o.expanded),
+          'aria-controls': o.controls,
           disabled: o.disabled,
           'data-focus': o.focusKey,
         },
         ...kids,
       );
-  if (o.voiceHover) addHoverVoice(el, o.voiceHover, { role: o.voiceRole ?? 'chrome' });
+  const role = o.voiceRole ?? 'chrome';
+  if (o.voiceHover && role !== 'chrome') addHoverVoice(el, o.voiceHover, { role });
   return el;
 }
 
@@ -81,7 +86,13 @@ export function SpeakButton(content: Child | Child[], o: SpeakButtonOptions): HT
       'aria-label': o.ariaLabel,
       onclick: (e: MouseEvent) => {
         playSfx(o.sfx ?? 'pop');
-        speakEnglish(getText(), { anchor: e.currentTarget as HTMLElement, mode: 'click', role: 'explicit', topic: o.topic });
+        speakEnglish(getText(), {
+          anchor: e.currentTarget as HTMLElement,
+          mode: 'click',
+          role: 'explicit',
+          topic: o.topic,
+          showBubble: o.showBubble,
+        });
       },
     },
     ...kids,

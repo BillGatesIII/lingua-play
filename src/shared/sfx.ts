@@ -12,15 +12,22 @@ export type SfxKind =
   | 'surprise'
   | 'levelUp';
 
+const MAX_PENDING_SFX_MS = 350;
+
 let audioCtx: AudioContext | null = null;
 let unlockBound = false;
+let sfxGen = 0;
 
 const isPausedState = (state: AudioContextState | string): boolean =>
   state === 'suspended' || state === 'interrupted';
 
+function getAudioContextCtor(): typeof AudioContext | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+}
+
 function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctor = getAudioContextCtor();
   if (!Ctor) return null;
   if (audioCtx && audioCtx.state === 'closed') {
     audioCtx = null;
@@ -35,14 +42,20 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+/** Cancels any pending SFX waiting on a suspended AudioContext.resume(). */
+export function cancelPendingSfx(): void {
+  sfxGen += 1;
+}
+
 /** @internal Clears cached AudioContext state between unit tests. */
 export function resetSfxForTest(): void {
   audioCtx = null;
   unlockBound = false;
+  sfxGen += 1;
 }
 
 export function bindAudioUnlock(): void {
-  if (unlockBound || typeof document === 'undefined') return;
+  if (unlockBound || typeof document === 'undefined' || !getAudioContextCtor()) return;
   unlockBound = true;
   const detach = () => {
     document.removeEventListener('pointerdown', unlock);
@@ -50,6 +63,7 @@ export function bindAudioUnlock(): void {
     document.removeEventListener('click', unlock);
   };
   const unlock = () => {
+    if (!loadProgress().settings.sound) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === 'running') {
@@ -95,6 +109,14 @@ function scheduleTones(ctx: AudioContext, steps: ToneStep[]): void {
     g.gain.exponentialRampToValueAtTime(0.0001, end);
     osc.connect(g);
     g.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        g.disconnect();
+      } catch {
+        /* ignore */
+      }
+    };
     osc.start(start);
     osc.stop(end + 0.01);
   }
@@ -106,8 +128,12 @@ function playSteps(ctx: AudioContext, steps: ToneStep[]): void {
     return;
   }
   if (isPausedState(ctx.state)) {
+    const token = ++sfxGen;
+    const requestedAt = Date.now();
     try {
       void Promise.resolve(ctx.resume()).then(() => {
+        if (token !== sfxGen) return;
+        if (Date.now() - requestedAt > MAX_PENDING_SFX_MS) return;
         if (ctx.state === 'running' && loadProgress().settings.sound) {
           scheduleTones(ctx, steps);
         }

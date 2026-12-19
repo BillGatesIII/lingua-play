@@ -274,4 +274,12 @@ describe('speechDirector (Layer 1 intelligent speech)', () => {
     resetParrotGreeting();
     expect(nextParrotGreeting()).toBe("Hello! Let's play!");
   });
+
+  it('evicts the least-recently-used topics when topicMemory exceeds its cap', () => {
+    for (let i = 0; i < 260; i++) {
+      recordSpoken(`topic-${i}`, 'click', 1000 + i);
+    }
+    expect(getTopicExposure('topic-0')).toBe(0);
+    expect(getTopicExposure('topic-259')).toBe(1);
+  });
 });

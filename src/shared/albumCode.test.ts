@@ -75,6 +75,7 @@ describe('albumCode', () => {
       return null;
     };
     expect(findChecksumMatch('0')).toEqual({ ok: false, error: 'format' });
+    expect(findChecksumMatch('01')).toEqual({ ok: false, error: 'format' });
     expect(findChecksumMatch('Z'.repeat(28))).toEqual({ ok: false, error: 'format' });
 
     const p = defaultProgress();

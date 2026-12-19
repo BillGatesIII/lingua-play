@@ -34,6 +34,7 @@ const STEP_AUDIO_GAP_MS = 4500;
 const STEP_FAMILIAR_COOLDOWN_MS = 60_000;
 const STEP_FAMILIAR_COUNT = 2;
 const VOCAB_CLICK_REPEAT_MS = 1500;
+const MAX_TOPIC_MEMORY = 250;
 
 const topicMemory = new Map<string, TopicMemory>();
 let lastHoverAudioAt = 0;
@@ -71,10 +72,16 @@ export function recordSpoken(topic: string, mode: 'hover' | 'click' | 'event', n
   const key = normalizeTopic(topic);
   if (key) {
     const prev = topicMemory.get(key);
+    if (prev) topicMemory.delete(key);
     topicMemory.set(key, {
       count: (prev?.count ?? 0) + 1,
       lastSpokenAt: now,
     });
+    while (topicMemory.size > MAX_TOPIC_MEMORY) {
+      const oldest = topicMemory.keys().next().value;
+      if (oldest === undefined) break;
+      topicMemory.delete(oldest);
+    }
   }
   if (mode === 'hover') {
     lastHoverAudioAt = now;

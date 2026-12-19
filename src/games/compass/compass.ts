@@ -67,6 +67,10 @@ export const compassPage: Page = (ctx) => {
       return say('¡Roca o borde del mapa! 🪨 Busca otro camino.');
     }
     pos = r.pos;
+    const activeKey = host.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.focus
+      : undefined;
+    const cellNextFocus = () => (activeKey?.startsWith('cell-') ? (left() > 0 ? `dir-${dir}` : 'dig') : undefined);
     used++;
     if (!trail.some((t) => samePos(t, pos))) trail = [...trail, pos];
     if (!pickupTaken && level.windPickup && samePos(pos, level.windPickup)) {
@@ -78,21 +82,19 @@ export const compassPage: Page = (ctx) => {
         'Whoosh! A lucky breeze — two more moves!',
         'Lovely tailwind! Two extra puffs!',
       ]), { anchor, mode: 'event' });
-      return say('¡Ráfaga a favor! 💨 Ganas 2 soplos de viento extra.');
+      return say('¡Ráfaga a favor! 💨 Ganas 2 soplos de viento extra.', cellNextFocus());
     }
     playSfx('step');
-    if (anchor) {
-      const dirWord = DIR_NAMES[dir].en;
-      const label = scaffoldVocab(dirWord, 'direction', rng, dirWord);
-      speakEnglish(label, {
-        anchor,
-        mode: 'click',
-        role: 'step',
-        topic: dirWord,
-        coalesceKey: 'compass-step',
-      });
-    }
-    say(null);
+    const dirWord = DIR_NAMES[dir].en;
+    const label = scaffoldVocab(dirWord, 'direction', rng, dirWord);
+    speakEnglish(label, {
+      anchor,
+      mode: 'click',
+      role: 'step',
+      topic: dirWord,
+      coalesceKey: 'compass-step',
+    });
+    say(null, cellNextFocus());
   }
 
   function dig(anchor?: HTMLElement) {
@@ -136,6 +138,7 @@ export const compassPage: Page = (ctx) => {
   }
 
   function restart(anchor?: HTMLElement) {
+    if (found || closed) return;
     pos = level.start;
     used = 0;
     bonusWind = 0;
@@ -151,6 +154,7 @@ export const compassPage: Page = (ctx) => {
   }
 
   function next() {
+    if (!found || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= VOYAGE_LENGTH) {
@@ -180,13 +184,14 @@ export const compassPage: Page = (ctx) => {
   }
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || found || closed) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || found || closed) return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const dir = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!dir) return;
     e.preventDefault();
-    move(dir);
+    const anchor = host.querySelector<HTMLElement>(`[data-focus="dir-${dir}"]`) ?? undefined;
+    move(dir, anchor);
   };
   document.addEventListener('keydown', onKey);
 
@@ -227,25 +232,32 @@ export const compassPage: Page = (ctx) => {
         const isRock = level.rocks.some((r) => samePos(r, p));
         const isWind = Boolean(!pickupTaken && level.windPickup && samePos(level.windPickup, p));
         const isWake = trail.some((t) => samePos(t, p)) && !samePos(pos, p);
+        const isLandmark = Boolean(level.landmarkPos && samePos(level.landmarkPos, p) && level.clue.kind === 'landmark');
+        const isDug = dug.some((d) => samePos(d, p));
         let glyph = '';
         let cls = 'cell';
         if (isRock) glyph = '🪨';
-        else if (level.landmarkPos && samePos(level.landmarkPos, p) && level.clue.kind === 'landmark') glyph = level.clue.landmark.emoji;
+        else if (isLandmark && level.clue.kind === 'landmark') glyph = level.clue.landmark.emoji;
         else if (isWind) { glyph = '💨'; cls += ' cell--wind'; }
-        else if (dug.some((d) => samePos(d, p))) glyph = '🕳️';
+        else if (isDug) glyph = '🕳️';
         if (samePos(level.start, p) && !samePos(pos, p)) glyph = glyph || '⚓';
-        if (found && samePos(level.target, p) && !samePos(pos, p)) glyph = '❌';
         if (isWake && !glyph) { glyph = '〰️'; cls += ' cell--wake'; }
         else if (isWake) cls += ' cell--wake';
         if (samePos(pos, p)) { glyph = '⛵'; cls += ' cell--boat'; }
 
         const stepDir = !found && left() > 0 && !isRock ? adjacentDir(p) : null;
         if (stepDir) {
+          const extras: string[] = [];
+          if (isWind) extras.push('ráfaga de viento');
+          if (isLandmark && level.clue.kind === 'landmark') extras.push(level.clue.landmark.es);
+          if (isDug) extras.push('hoyo cavado');
+          if (samePos(level.start, p)) extras.push('puerto');
+          const detail = extras.length ? `, ${extras.join(', ')}` : '';
           const cellBtn = h('button', {
             type: 'button',
             class: `${cls} cell--step`,
             'data-focus': `cell-${x}-${y}`,
-            'aria-label': `${DIR_NAMES[stepDir].es} (x=${x}, y=${y})`,
+            'aria-label': `${DIR_NAMES[stepDir].es} (x=${x}, y=${y}${detail})`,
             onclick: (e: MouseEvent) => move(stepDir, e.currentTarget as HTMLElement),
           }, glyph);
           cells.push(addHoverVoice(cellBtn, isWind ? 'tailwind' : DIR_NAMES[stepDir].en, {
@@ -260,11 +272,13 @@ export const compassPage: Page = (ctx) => {
     for (let x = 1; x <= n; x++) cells.push(h('span', { class: 'axis', 'aria-hidden': 'true' }, String(x)));
     const coordinates = (p: Pos) => `x = ${p.x}, y = ${p.y}`;
     const landmark = level.landmarkPos
-      ? `Punto de referencia en ${coordinates(level.landmarkPos)}`
+      ? `${level.clue.kind === 'landmark' ? level.clue.landmark.es : 'Punto de referencia'} en ${coordinates(level.landmarkPos)}`
       : 'Sin punto de referencia';
+    const windDesc = !pickupTaken && level.windPickup ? ` Ráfaga de viento en ${coordinates(level.windPickup)}.` : '';
+    const dugDesc = dug.length ? ` Hoyos cavados en ${dug.map(coordinates).join('; ')}.` : '';
     const rocks = level.rocks.map(coordinates).join('; ');
     return h('div', { class: 'sea', style: `--n:${n}`, role: 'region',
-      'aria-label': `Mapa de ${n} × ${n}. Puerto en ${coordinates(level.start)}. ${landmark}. Rocas en ${rocks}. Barco en ${coordinates(pos)}.` }, ...cells);
+      'aria-label': `Mapa de ${n} × ${n}. Puerto en ${coordinates(level.start)}. ${landmark}. Rocas en ${rocks}.${windDesc}${dugDesc} Barco en ${coordinates(pos)}.` }, ...cells);
   }
 
   function dpad(): HTMLElement {
@@ -297,13 +311,16 @@ export const compassPage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'sun',
           title: '¡Fin del viaje! 🏝️',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'tesoros' }, loot.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'tesoros' }, loot.join(' ')),
           body: 'El barco descansa en el puerto. ¡Vuelve cuando quieras!',
           againLabel: 'Otro viaje',
           againVoice: 'Another voyage',
           againFocusKey: 'another-voyage',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus="dig"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }

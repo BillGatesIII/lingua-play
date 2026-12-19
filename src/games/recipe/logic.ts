@@ -312,19 +312,22 @@ export function recipeSpeech(r: Recipe, lang: Lang, variant = 0): string {
   const amt = quartersOfLiquid(r.baseQuarters, r.liquid, lang);
   const dishEs = dishPhrase(r.dish, 'es');
   const dishEn = dishPhrase(r.dish, 'en');
+  const verbEn = r.dish.plural
+    ? `${r.verb.label.en.toLowerCase()} them`
+    : r.verb.imperative.en;
   if (r.scale === 2) {
     const doubled: readonly Bi[] = [
       {
         es: `¡Quiero ${dishEs}! Pon ${ings} con ${amt}… ¡pero somos dos, así que mide el doble y luego ${r.verb.imperative.es}!`,
-        en: `I want ${dishEn}! Add ${ings} with ${amt}… but there are two of us, so measure double and then ${r.verb.imperative.en}!`,
+        en: `I want ${dishEn}! Add ${ings} with ${amt}… but there are two of us, so measure double and then ${verbEn}!`,
       },
       {
         es: `¡Hoy cenamos en pareja! Para ${dishEs} usa ${ings}, mide el doble de ${amt} y al final ${r.verb.imperative.es}.`,
-        en: `Dinner for two today! For ${dishEn}, use ${ings}, measure double ${amt}, and then ${r.verb.imperative.en}.`,
+        en: `Dinner for two today! For ${dishEn}, use ${ings}, measure double ${amt}, and then ${verbEn}.`,
       },
       {
         es: `¡Qué hambre tenemos los dos! Prepara ${dishEs} con ${ings}, el doble de ${amt}, y luego ${r.verb.imperative.es}!`,
-        en: `Both of us are starving! Make ${dishEn} with ${ings}, double ${amt}, and then ${r.verb.imperative.en}!`,
+        en: `Both of us are starving! Make ${dishEn} with ${ings}, double ${amt}, and then ${verbEn}!`,
       },
     ];
     return doubled[wrapIdx(variant, doubled.length)][lang];
@@ -332,15 +335,15 @@ export function recipeSpeech(r: Recipe, lang: Lang, variant = 0): string {
   const single: readonly Bi[] = [
     {
       es: `¡Prepara ${dishEs}! Usa ${ings}, mide ${amt} y luego ${r.verb.imperative.es}.`,
-      en: `Make ${dishEn}! Use ${ings}, measure ${amt}, and then ${r.verb.imperative.en}.`,
+      en: `Make ${dishEn}! Use ${ings}, measure ${amt}, and then ${verbEn}.`,
     },
     {
       es: `¡Me ${r.dish.plural ? 'apetecen' : 'apetece'} ${dishEs}! Pon ${ings} con ${amt} y al final ${r.verb.imperative.es}.`,
-      en: `I fancy ${dishEn}! Combine ${ings} with ${amt}, and then ${r.verb.imperative.en}.`,
+      en: `I fancy ${dishEn}! Combine ${ings} with ${amt}, and then ${verbEn}.`,
     },
     {
       es: `¡Al mando de los fogones! Haz ${dishEs} con ${ings}, ${amt}, y luego ${r.verb.imperative.es}.`,
-      en: `Chef's special! Prepare ${dishEn} with ${ings}, ${amt}, and then ${r.verb.imperative.en}.`,
+      en: `Chef's special! Prepare ${dishEn} with ${ings}, ${amt}, and then ${verbEn}.`,
     },
   ];
   return single[wrapIdx(variant, single.length)][lang];

@@ -94,4 +94,29 @@ describe('storage', () => {
     expect(fresh.compass.treasures).toEqual([]);
     expect(fresh.settings.sound).toBe(false);
   });
+
+  it('resets legacy or malformed sessionDate storage entries on cold load while preserving sound setting', async () => {
+    vi.resetModules();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      settings: { sound: false },
+      market: { served: 2, stickers: ['🍎', '🍎'] },
+    }));
+    const freshMod = await import('./storage');
+    const loaded = freshMod.loadProgress();
+    expect(loaded.market).toEqual({ served: 0, stickers: [] });
+    expect(loaded.settings.sound).toBe(false);
+
+    vi.resetModules();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      sessionDate: 'not-a-date',
+      settings: { sound: false },
+      colors: { painted: 3, colours: ['🟣'] },
+    }));
+    const freshMod2 = await import('./storage');
+    const loaded2 = freshMod2.loadProgress();
+    expect(loaded2.colors).toEqual({ painted: 0, colours: [] });
+    expect(loaded2.settings.sound).toBe(false);
+
+    expect(sanitize({ market: { stickers: ['🍎', '🍎', '🧀'] } }).market.stickers).toEqual(['🍎', '🧀']);
+  });
 });

@@ -41,17 +41,21 @@ const CHROME_HOVER_DELAY_MS = 320;
 const STEP_COALESCE_MS = 420;
 const SAME_TEXT_COOLDOWN_MS = 900;
 const PRIORITY_GRACE_MS = 350;
+const PRIORITY_UTTERANCE_MAX_MS = 15_000;
 
 let bubbleEl: HTMLElement | null = null;
 let bubbleTextEl: HTMLElement | null = null;
 let hideTimer: number | null = null;
 let pendingHoverTimer: number | null = null;
+let pendingHoverOwner: HTMLElement | null = null;
 let pendingCoalesceTimer: number | null = null;
+let pendingCoalesceKey: string | null = null;
 let lastSpokenText = '';
 let lastSpokenAt = 0;
 let lastPriorityAt = 0;
 let currentUtteranceId = 0;
 let activePriorityUtteranceId: number | null = null;
+let activePriorityUtteranceAt = 0;
 let priorityBubbleActive = false;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let hookedSynth: SpeechSynthesis | null = null;
@@ -72,7 +76,13 @@ function loadVoices(): SpeechSynthesisVoice[] {
     cachedVoices = [];
     try {
       synth.addEventListener?.('voiceschanged', () => {
-        cachedVoices = synth.getVoices();
+        try {
+          if (hookedSynth !== synth) return;
+          const list = synth.getVoices();
+          if (list.length) cachedVoices = list;
+        } catch {
+          /* ignore */
+        }
       });
     } catch {
       /* ignore */
@@ -196,10 +206,18 @@ function isPrioritySpeechActive(): boolean {
   if (pendingCoalesceTimer !== null) return true;
   if (priorityBubbleActive) return true;
   if (activePriorityUtteranceId === null) return false;
+  if (Date.now() - activePriorityUtteranceAt > PRIORITY_UTTERANCE_MAX_MS) {
+    activePriorityUtteranceId = null;
+    return false;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     const synth = window.speechSynthesis;
     if (typeof synth.speaking === 'boolean' && typeof synth.pending === 'boolean') {
-      return synth.speaking || synth.pending;
+      if (!synth.speaking && !synth.pending) {
+        activePriorityUtteranceId = null;
+        return false;
+      }
+      return true;
     }
   }
   return true;
@@ -272,6 +290,7 @@ function speakUtterance(
   hideBubble();
   const id = ++currentUtteranceId;
   activePriorityUtteranceId = mode === 'hover' ? null : id;
+  activePriorityUtteranceAt = mode === 'hover' ? 0 : Date.now();
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(spoken);
@@ -317,6 +336,7 @@ function speakUtterance(
     window.speechSynthesis.speak(utterance);
   } catch {
     if (activePriorityUtteranceId === id) activePriorityUtteranceId = null;
+    if (lastSpokenText === spoken) lastSpokenText = '';
     if (mode !== 'hover' && fallbackBubble) {
       showBubble(fallbackBubble.display, fallbackBubble.anchorRect, fallbackBubble.durationMs);
       priorityBubbleActive = true;
@@ -337,10 +357,6 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
   if (mode === 'hover') {
     if (spoken === lastSpokenText && now - lastSpokenAt < SAME_TEXT_COOLDOWN_MS) return;
     if (now - lastPriorityAt < PRIORITY_GRACE_MS || isPrioritySpeechActive()) return;
-  } else {
-    cancelPendingHover();
-    lastPriorityAt = now;
-    if (!opts.coalesceKey) cancelPendingCoalesce();
   }
 
   let anchorRect: DOMRect | null = null;
@@ -359,9 +375,14 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
     const shouldShowBubble = wantBubble && !shouldSpeak && decision.showBubble;
     if (!shouldShowBubble && !shouldSpeak) return;
 
+    if (mode !== 'hover') {
+      cancelPendingHover();
+      if (!opts.coalesceKey) cancelPendingCoalesce();
+      lastPriorityAt = at;
+    }
+
     lastSpokenText = spoken;
     lastSpokenAt = at;
-    if (mode !== 'hover') lastPriorityAt = at;
 
     if (shouldSpeak) {
       const fallback = wantBubble ? { display, anchorRect, durationMs: fallbackMs } : undefined;
@@ -377,9 +398,13 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
   };
 
   if (opts.coalesceKey && mode !== 'hover') {
+    cancelPendingHover();
     cancelPendingCoalesce();
+    lastPriorityAt = now;
+    pendingCoalesceKey = opts.coalesceKey;
     pendingCoalesceTimer = window.setTimeout(() => {
       pendingCoalesceTimer = null;
+      pendingCoalesceKey = null;
       deliver(Date.now());
     }, opts.coalesceMs ?? STEP_COALESCE_MS);
     return;
@@ -388,18 +413,22 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
   deliver(now);
 }
 
-export function cancelPendingHover(): void {
+export function cancelPendingHover(owner?: HTMLElement): void {
+  if (owner && pendingHoverOwner !== owner) return;
   if (pendingHoverTimer !== null) {
     window.clearTimeout(pendingHoverTimer);
     pendingHoverTimer = null;
   }
+  pendingHoverOwner = null;
 }
 
-export function cancelPendingCoalesce(): void {
+export function cancelPendingCoalesce(key?: string): void {
+  if (key && pendingCoalesceKey !== key) return;
   if (pendingCoalesceTimer !== null) {
     window.clearTimeout(pendingCoalesceTimer);
     pendingCoalesceTimer = null;
   }
+  pendingCoalesceKey = null;
 }
 
 /** Attaches mouseover (pointerenter) English voice (or bubble when muted) to an element. */
@@ -418,8 +447,10 @@ export function addHoverVoice<T extends HTMLElement>(
     const pe = e as PointerEvent;
     if (pe.pointerType === 'touch') return;
     cancelPendingHover();
+    pendingHoverOwner = el;
     pendingHoverTimer = window.setTimeout(() => {
       pendingHoverTimer = null;
+      pendingHoverOwner = null;
       if (!el.isConnected || ('disabled' in el && Boolean(el.disabled))) return;
       const text = typeof textOrFn === 'function' ? textOrFn() : textOrFn;
       if (text) {
@@ -434,8 +465,9 @@ export function addHoverVoice<T extends HTMLElement>(
       }
     }, delayMs);
   };
+  const onCancel = () => cancelPendingHover(el);
   el.addEventListener('pointerenter', onEnter);
-  el.addEventListener('pointerleave', cancelPendingHover);
-  el.addEventListener('pointercancel', cancelPendingHover);
+  el.addEventListener('pointerleave', onCancel);
+  el.addEventListener('pointercancel', onCancel);
   return el;
 }

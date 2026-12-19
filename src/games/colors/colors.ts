@@ -29,8 +29,8 @@ export const colorsPage: Page = (ctx) => {
   let bowl: PotId[] = [];
   let paintedColor: ColorId | null = null;
   let brushStrokes: BrushPoint[] = [];
+  let coveredZones = new Set<number>();
   let poursOnCurrent = 0;
-  let paintAttempts = 0;
   let mixNote: string | null = null;
   let solved = false;
   let closed = false;
@@ -47,6 +47,7 @@ export const colorsPage: Page = (ctx) => {
     bowl = togglePot(bowl, pot, MAX_POTS);
     if (!removing) poursOnCurrent += 1;
     brushStrokes = [];
+    coveredZones = new Set();
     const m = mixed();
     playSfx('splash');
     mixNote = null;
@@ -73,11 +74,10 @@ export const colorsPage: Page = (ctx) => {
     if (!m) return;
     paintedColor = m;
     brushStrokes = [];
-    paintAttempts += 1;
+    coveredZones = new Set();
     if (m === target()) {
       solved = true;
       poursOnCurrent = 0;
-      paintAttempts = 0;
       const emoji = COLORS[target()].emoji;
       updateProgress((p) => {
         p.colors.painted += 1;
@@ -90,40 +90,40 @@ export const colorsPage: Page = (ctx) => {
       playSfx('splash');
       mixNote = mixFeedback(m, rng).es;
       const advice = diagnoseColorMistake(target(), bowl);
+      const mudLines = [
+        'Muddy brown! Looks like a puddle!',
+        'Splodge! That turned muddy brown!',
+        ...(bowl.length > recipePotCount(target())
+          ? ['Oops, muddy brown! Too many paints!']
+          : ['Oops, muddy brown! Those paints clash!']),
+      ];
       const line = director.encourage(
         advice.hint,
-        director.pickLine('mud', [
-          'Muddy brown! Looks like a puddle!',
-          'Splodge! That turned muddy brown!',
-          'Oops, muddy brown! Too many paints!',
-        ]),
+        director.pickLine('mud', mudLines),
       );
       speakEnglish(line, { anchor, mode: 'event' });
     } else {
       playSfx('splash');
       mixNote = mixFeedback(m, rng).es;
       const advice = diagnoseColorMistake(target(), bowl);
-      if (paintAttempts >= 2) {
-        speakEnglish(director.encourage(advice.hint, `${COLORS[m].name.en}! Not quite yet!`), {
-          anchor,
-          mode: 'event',
-        });
-      } else {
-        const colorName = COLORS[m].name.en;
-        const label = scaffoldVocab(colorName, 'color', rng, colorName);
-        speakEnglish(label, { anchor, mode: 'event' });
-      }
+      const colorName = COLORS[m].name.en;
+      const firstLine = scaffoldVocab(colorName, 'color', rng, colorName);
+      speakEnglish(director.encourage(advice.hint, firstLine), {
+        anchor,
+        mode: 'event',
+      });
     }
     draw(solved ? 'next-chameleon' : undefined);
   }
 
   function next() {
+    if (!solved || closed) return;
     index++;
     bowl = [];
     paintedColor = null;
     brushStrokes = [];
+    coveredZones = new Set();
     poursOnCurrent = 0;
-    paintAttempts = 0;
     mixNote = null;
     solved = false;
     clueVariant = randInt(rng, 0, 11);
@@ -168,12 +168,16 @@ export const colorsPage: Page = (ctx) => {
     return `¡Pincel cargado de ${COLORS[m].name.es}! 🖌️ Pasa el pincel por el camaleón (o tócalo) para pintarlo.`;
   }
 
+  const MAX_BRUSH_STROKES = 160;
+
   function toSvgPoint(svgEl: SVGSVGElement, clientX: number, clientY: number): BrushPoint {
     const rect = svgEl.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return { x: 130, y: 100 };
+    const x = ((clientX - rect.left) / rect.width) * 260;
+    const y = ((clientY - rect.top) / rect.height) * 200;
     return {
-      x: ((clientX - rect.left) / rect.width) * 260,
-      y: ((clientY - rect.top) / rect.height) * 200,
+      x: Math.max(0, Math.min(260, x)),
+      y: Math.max(0, Math.min(200, y)),
     };
   }
 
@@ -255,6 +259,7 @@ export const colorsPage: Page = (ctx) => {
     let lastPt: BrushPoint | null = null;
     let activePointerId: number | null = null;
     let completedThisStroke = false;
+    let pointerDownHadButtons = false;
 
     const moveBrushCursor = (pt: BrushPoint | null) => {
       if (!brushCursorEl) return;
@@ -268,16 +273,19 @@ export const colorsPage: Page = (ctx) => {
 
     const addDab = (pt: BrushPoint) => {
       if (completedThisStroke) return;
-      brushStrokes.push(pt);
-      if (maskStrokesEl) {
-        maskStrokesEl.append(svg('circle', {
-          cx: pt.x.toFixed(1),
-          cy: pt.y.toFixed(1),
-          r: BRUSH_RADIUS,
-          fill: '#ffffff',
-        }));
+      for (const z of coveredPaintZones([pt])) coveredZones.add(z);
+      if (brushStrokes.length < MAX_BRUSH_STROKES) {
+        brushStrokes.push(pt);
+        if (maskStrokesEl) {
+          maskStrokesEl.append(svg('circle', {
+            cx: pt.x.toFixed(1),
+            cy: pt.y.toFixed(1),
+            r: BRUSH_RADIUS,
+            fill: '#ffffff',
+          }));
+        }
       }
-      if (coveredPaintZones(brushStrokes).size >= ZONES_TO_COMPLETE) {
+      if (movedDist >= 28 && coveredZones.size >= ZONES_TO_COMPLETE) {
         completedThisStroke = true;
         painting = false;
         applyPaint(canvas);
@@ -297,6 +305,7 @@ export const colorsPage: Page = (ctx) => {
       completedThisStroke = false;
       movedDist = 0;
       activePointerId = e.pointerId;
+      pointerDownHadButtons = e.buttons !== 0;
       try {
         canvas.setPointerCapture?.(e.pointerId);
       } catch {
@@ -311,6 +320,10 @@ export const colorsPage: Page = (ctx) => {
 
     canvas.addEventListener('pointermove', (e: PointerEvent) => {
       if (painting && activePointerId !== null && e.pointerId !== activePointerId) return;
+      if (painting && e.pointerType === 'mouse' && pointerDownHadButtons && e.buttons === 0) {
+        finishStroke(e, true);
+        return;
+      }
       const pt = toSvgPoint(svgEl, e.clientX, e.clientY);
       if (e.pointerType !== 'touch') moveBrushCursor(pt);
       if (!painting || completedThisStroke) return;
@@ -336,16 +349,16 @@ export const colorsPage: Page = (ctx) => {
 
     const finishStroke = (e: PointerEvent, cancelled = false) => {
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      const wasPainting = painting;
+      painting = false;
+      activePointerId = null;
       try {
         if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
       } catch {
         /* ignore */
       }
-      activePointerId = null;
       if (e.pointerType === 'touch') moveBrushCursor(null);
-      if (!painting) return;
-      painting = false;
-      if (cancelled || completedThisStroke) return;
+      if (!wasPainting || cancelled || completedThisStroke) return;
       // A quick click/tap paints the whole chameleon in one splash for effortless play
       if (movedDist < 12) {
         applyPaint(canvas);
@@ -354,6 +367,7 @@ export const colorsPage: Page = (ctx) => {
 
     canvas.addEventListener('pointerup', (e: PointerEvent) => finishStroke(e, false));
     canvas.addEventListener('pointercancel', (e: PointerEvent) => finishStroke(e, true));
+    canvas.addEventListener('lostpointercapture', (e: PointerEvent) => finishStroke(e, true));
     canvas.addEventListener('pointerleave', () => {
       if (!painting) moveBrushCursor(null);
     });
@@ -447,7 +461,7 @@ export const colorsPage: Page = (ctx) => {
             ctx.refresh();
             ctx.root.querySelector<HTMLElement>('[data-focus^="pot-"]:not(:disabled)')?.focus();
           },
-          onBreakChange: () => draw(),
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }
@@ -493,6 +507,7 @@ export const colorsPage: Page = (ctx) => {
                   playSfx('remove');
                   bowl = [];
                   brushStrokes = [];
+                  coveredZones = new Set();
                   mixNote = null;
                   poursOnCurrent = Math.min(poursOnCurrent, 2);
                   draw(`pot-${POTS[0]}`);
