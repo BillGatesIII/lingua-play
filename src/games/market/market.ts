@@ -47,6 +47,7 @@ export const marketPage: Page = (ctx) => {
   };
 
   function nextCustomer() {
+    if (stage.v !== 'served') return;
     index++;
     director.nextPuzzle();
     if (index >= CUSTOMERS_PER_DAY) {
@@ -78,6 +79,7 @@ export const marketPage: Page = (ctx) => {
   }
 
   function submitBasket(anchor?: HTMLElement) {
+    if (stage.v !== 'basket') return;
     if (basketMatches(order, basket)) {
       stage.v = 'change';
       director.nextPuzzle();
@@ -100,6 +102,7 @@ export const marketPage: Page = (ctx) => {
   }
 
   function submitChange(anchor?: HTMLElement) {
+    if (stage.v !== 'change') return;
     const result = checkChange(order, coins);
     if (result !== 'exact') {
       playSfx('oops');
@@ -136,7 +139,7 @@ export const marketPage: Page = (ctx) => {
         const btn = h('button', {
           class: 'product', type: 'button', 'data-focus': `p-${p.id}`,
           disabled: stage.v !== 'basket',
-          'aria-label': `${p.emoji} ${p.es.one}: ${p.price} monedas`,
+          'aria-label': `${p.emoji} ${p.es.one}: ${p.price} ${p.price === 1 ? 'moneda' : 'monedas'}`,
           onclick: (e: MouseEvent) => {
             const nextQty = (basket[p.id] ?? 0) + 1;
             playSfx('pop');
@@ -173,7 +176,7 @@ export const marketPage: Page = (ctx) => {
             h('span', { class: 'basket__dots', 'aria-hidden': 'true' }, p.emoji.repeat(Math.min(qty, 8))),
             h('span', { lang: 'es' }, qty === 1 ? p.es.one : p.es.many), ` × ${qty} `,
             stage.v === 'change' ? h('span', { class: 'basket__price' },
-              `· precio unitario: ${p.price} monedas`) : null,
+              `· precio unitario: ${p.price} ${p.price === 1 ? 'moneda' : 'monedas'}`) : null,
             stage.v === 'basket' ? removeBtn(p.id) : null);
         }))
       : h('p', { class: 'muted' }, 'La bolsa está vacía. ¡Toca los productos!');
@@ -202,7 +205,7 @@ export const marketPage: Page = (ctx) => {
         const { [id]: n, ...rest } = basket;
         basket = n > 1 ? { ...rest, [id]: n - 1 } : rest;
         message = null;
-        draw();
+        draw(n <= 1 ? `p-${id}` : undefined);
       },
     });
   }
@@ -240,7 +243,7 @@ export const marketPage: Page = (ctx) => {
               playSfx('remove');
               coins = coins.filter((_, i) => i !== idx);
               message = null;
-              draw();
+              draw(coins.length === 0 ? 'coin-1' : `rm-coin-${Math.min(idx, coins.length - 1)}`);
             },
           })))
       : null;
@@ -249,13 +252,15 @@ export const marketPage: Page = (ctx) => {
       voiceHover: 'Empty',
       onClick: () => { cancelPendingCoalesce(); playSfx('remove'); coins = []; message = null; draw('coin-1'); },
     });
-    const pouch = h('p', {
-      class: coins.length ? 'pouch' : 'muted',
+    const pouchStatus = h('span', {
       'aria-live': 'polite',
       'data-live': 'change-total',
     }, ...(coins.length
-      ? [`Cambio: ${sumCoins(coins)} `, coinIcon(), ' ', empty]
+      ? [`Cambio: ${sumCoins(coins)} `, coinIcon()]
       : ['Elige monedas para el cambio.']));
+    const pouch = h('p', {
+      class: coins.length ? 'pouch' : 'muted',
+    }, pouchStatus, ...(coins.length ? [' ', empty] : []));
     return Panel('💰 Caja', [
       tray, placed, pouch,
       stage.v === 'change'
@@ -282,13 +287,16 @@ export const marketPage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'sun',
           title: '¡El mercado cierra por hoy! 🌙',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'pegatinas' }, stickers.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'pegatinas' }, stickers.join(' ')),
           body: 'Vuelve cuando quieras. ¡Tus pegatinas te esperan!',
           againLabel: 'Otro día de mercado',
           againVoice: 'Another market day',
           againFocusKey: 'another-day',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus^="p-"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }
@@ -314,7 +322,7 @@ export const marketPage: Page = (ctx) => {
           emoji: customer.emoji,
           mood: stage.v === 'served' ? '🎉' : stage.v === 'change' ? '💳' : undefined,
           name: customer.name.es,
-          englishName: customer.greeting.en,
+          englishName: customer.name.en,
           text: stage.v === 'served' ? undefined : spanishText,
           englishText: stage.v === 'served' ? undefined : englishText,
           extra: moneyExtra,

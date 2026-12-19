@@ -288,10 +288,10 @@
 .brush-cue { margin: 0; font-weight: 900; font-size: var(--text-sm); background: var(--sun); border: 2px solid var(--ink); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); box-shadow: var(--shadow-sm); text-align: center; }
 .brush-cue--muted { margin: 0; text-align: center; }
 .bowl { font-size: var(--text-lg); font-weight: 800; background: var(--white); border: var(--border); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-5); margin: 0; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
-.chip { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid var(--ink); background: var(--paint); display: inline-block; }
 .pots { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
 .pot { display: flex; align-items: center; gap: var(--space-2); }
-.pot[aria-pressed='true'] { background: var(--sun); transform: translateY(3px); }
+.btn.pot[aria-pressed='true'],
+.btn.pot[aria-pressed='true']:hover:not(:disabled) { background: var(--sun); transform: translateY(3px); }
 .pot__swatch { width: 2rem; height: 2rem; border-radius: 50%; background: var(--paint); border: 2px solid var(--ink); flex: none; }
 .gallery { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4); margin: var(--space-4) 0; }
 .gallery__item { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-weight: 800; }
@@ -329,8 +329,6 @@
 .clock-legend__dot--min { background: #ffd23f; }
 .station-hint { margin: 0 0 var(--space-3); font-weight: 700; }
 .ticket-card { display: inline-flex; align-items: center; gap: var(--space-3); background: var(--sun); border: var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); font-weight: 900; box-shadow: var(--shadow-sm); }
-.target-time { margin: 0; background: var(--white); border: var(--border); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4); font-size: var(--text-lg); box-shadow: var(--shadow-sm); text-align: center; }
-.target-time strong { display: block; }
 
 /* Mystery Detective world */
 .world--detective { background: linear-gradient(180deg, #fff6bf, #f9d89c); }
@@ -645,6 +643,8 @@
   .suspects { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: var(--space-3); }
   .suspect-card { padding: var(--space-2) var(--space-3); }
   .suspect-card__avatar { font-size: 2.35rem; }
+  .suspect-card__hat { top: -0.7rem; left: 0.25rem; font-size: 1.2rem; }
+  .suspect-card__glasses { right: -0.45rem; font-size: 1rem; }
 
   /* Words & Garden */
   .word-picture-btn { font-size: 3.5rem; }
@@ -660,5 +660,4 @@
 @media (prefers-reduced-motion: reduce) {
   .art-icon { will-change: auto; }
   .badge-chip--celebrate::after { display: none; }
-  .chameleon-invite-ring { animation: none; }
 }

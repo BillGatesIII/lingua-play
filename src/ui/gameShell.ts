@@ -12,8 +12,8 @@ export function StepDots(current: number, total: number, label: string): HTMLEle
     const state = i < current ? 'done' : i === current ? 'now' : 'todo';
     return h('span', { class: `step-dot step-dot--${state}`, 'aria-hidden': 'true' }, i < current ? '★' : String(i + 1));
   });
-  return h('div', { class: 'step-bar', role: 'img', 'aria-label': label },
-    h('span', { class: 'step-bar__dots' }, ...dots),
+  return h('div', { class: 'step-bar' },
+    h('span', { class: 'step-bar__dots', 'aria-hidden': 'true' }, ...dots),
     h('span', { class: 'muted step-bar__text' }, label));
 }
 
@@ -36,7 +36,10 @@ export function GameHeader(o: GameHeaderOptions): HTMLElement {
       href: '#/',
       focusKey: 'home',
       voiceHover: 'Home',
-      onClick: () => playSfx('step'),
+      onClick: () => {
+        playSfx('step');
+        if (loadBreakState().resting) finishPlayBreak();
+      },
     }));
 }
 
@@ -51,18 +54,22 @@ export interface CharacterBubbleOptions {
 }
 
 export function CharacterBubble(o: CharacterBubbleOptions): HTMLElement {
-  const face = h('button', {
-    type: 'button',
-    class: 'customer__face customer__face--btn',
-    'aria-label': o.englishName ? `${o.name}: escuchar en inglés` : o.name,
-    onclick: (e: MouseEvent) => {
-      playSfx('pop');
-      const line = o.englishName ?? o.englishText;
-      if (line) speakEnglish(line, { anchor: e.currentTarget as HTMLElement, mode: 'click' });
-    },
-  },
-  h('span', { 'aria-hidden': 'true' }, o.emoji),
-  o.mood ? h('span', { class: 'customer__mood', 'aria-hidden': 'true' }, o.mood) : null);
+  const faceSpeech = o.englishName ?? o.englishText;
+  const face = faceSpeech
+    ? h('button', {
+        type: 'button',
+        class: 'customer__face customer__face--btn',
+        'aria-label': o.englishName ? `${o.name}: escuchar en inglés` : o.name,
+        onclick: (e: MouseEvent) => {
+          playSfx('pop');
+          speakEnglish(faceSpeech, { anchor: e.currentTarget as HTMLElement, mode: 'click' });
+        },
+      },
+      h('span', { 'aria-hidden': 'true' }, o.emoji),
+      o.mood ? h('span', { class: 'customer__mood', 'aria-hidden': 'true' }, o.mood) : null)
+    : h('span', { class: 'customer__face', 'aria-hidden': 'true' },
+        h('span', {}, o.emoji),
+        o.mood ? h('span', { class: 'customer__mood' }, o.mood) : null);
 
   if (o.englishName) addHoverVoice(face, o.englishName);
 
@@ -127,7 +134,7 @@ export interface EndCardOptions {
   againVoice: string;
   againFocusKey: string;
   onAgain: () => void;
-  onBreakChange?: () => void;
+  onBreakChange?: (focusTarget?: string) => void;
 }
 
 export function EndCard(o: EndCardOptions): HTMLElement {
@@ -147,7 +154,7 @@ export function EndCard(o: EndCardOptions): HTMLElement {
           onClick: () => {
             playSfx('pop');
             finishPlayBreak();
-            if (o.onBreakChange) o.onBreakChange();
+            if (o.onBreakChange) o.onBreakChange(o.againFocusKey);
             else o.onAgain();
           },
         }),
@@ -156,7 +163,10 @@ export function EndCard(o: EndCardOptions): HTMLElement {
           large: true,
           href: '#/',
           voiceHover: 'Home',
-          onClick: () => { finishPlayBreak(); },
+          onClick: () => {
+            playSfx('step');
+            finishPlayBreak();
+          },
         })),
     ], 'leaf', 'end-card');
   }
@@ -172,7 +182,7 @@ export function EndCard(o: EndCardOptions): HTMLElement {
           onClick: () => {
             playSfx('surprise');
             startPlayBreak();
-            if (o.onBreakChange) o.onBreakChange();
+            if (o.onBreakChange) o.onBreakChange('break-done');
             else o.onAgain();
           },
         }))
@@ -187,7 +197,9 @@ export function EndCard(o: EndCardOptions): HTMLElement {
       Button(o.againLabel, {
         onClick: () => {
           playSfx('pop');
-          dismissPlayBreak();
+          if (loadBreakState().roundsSinceBreak >= ROUNDS_BEFORE_BREAK) {
+            dismissPlayBreak();
+          }
           o.onAgain();
         },
         large: true,

@@ -148,6 +148,7 @@ export function decodeAlbumCode(raw: string): DecodeAlbumResult {
 
   const mask = decodeBigIntBase32(payload);
   if (mask === null || mask === 0n) return { ok: false, error: 'format' };
+  if (payload !== encodeBigIntBase32(mask)) return { ok: false, error: 'format' };
   if (mask >= (1n << BigInt(CATALOG.length))) return { ok: false, error: 'format' };
 
   const stickers: Record<RewardShelf, string[]> = {

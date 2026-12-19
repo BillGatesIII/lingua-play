@@ -107,7 +107,7 @@ export function matchesPredicate(s: Suspect, p: CluePredicate): boolean {
   }
 }
 
-function candidatePredicates(culprit: Suspect, index: number): CluePredicate[] {
+function candidatePredicates(culprit: Suspect, index: number, rng: Rng): CluePredicate[] {
   const simple: CluePredicate[] = [
     { kind: 'glasses', value: culprit.glasses },
     { kind: 'hat', value: culprit.hat },
@@ -116,7 +116,7 @@ function candidatePredicates(culprit: Suspect, index: number): CluePredicate[] {
   ];
   const richer: CluePredicate[] = [
     { kind: 'even', value: culprit.badge % 2 === 0 },
-    ...(culprit.badge > 3 ? [{ kind: 'gt', threshold: culprit.badge - randInt(() => 0.5, 1, 2) } as CluePredicate] : []),
+    ...(culprit.badge > 3 ? [{ kind: 'gt', threshold: culprit.badge - randInt(rng, 1, 2) } as CluePredicate] : []),
     ...(culprit.badge < 7 ? [{ kind: 'lt', threshold: culprit.badge + 2 } as CluePredicate] : []),
   ];
   for (const h of ['cap', 'crown'] as const) {
@@ -125,29 +125,75 @@ function candidatePredicates(culprit: Suspect, index: number): CluePredicate[] {
   for (const sn of ['apple', 'cheese', 'carrot'] as const) {
     if (culprit.snack !== sn) richer.push({ kind: 'not-snack', value: sn });
   }
-  return index < 2 ? [...simple, ...richer] : [...richer, ...simple];
+  const s = shuffle(rng, simple);
+  const r = shuffle(rng, richer);
+  return index < 2 ? [...s, ...r] : [...r, ...s];
+}
+
+function hasRedundantOverlap(clues: readonly CluePredicate[]): boolean {
+  let hats = 0;
+  let notHats = 0;
+  let snacks = 0;
+  let notSnacks = 0;
+  for (const c of clues) {
+    if (c.kind === 'hat') hats++;
+    else if (c.kind === 'not-hat') notHats++;
+    else if (c.kind === 'snack') snacks++;
+    else if (c.kind === 'not-snack') notSnacks++;
+  }
+  if (notHats > 1 || (hats > 0 && notHats > 0)) return true;
+  if (notSnacks > 1 || (snacks > 0 && notSnacks > 0)) return true;
+  return false;
+}
+
+function isMinimalClueSet(suspects: Suspect[], clues: readonly CluePredicate[]): boolean {
+  for (let skip = 0; skip < clues.length; skip++) {
+    const subsetHits = suspects.filter((s) =>
+      clues.every((c, idx) => idx === skip || matchesPredicate(s, c)));
+    if (subsetHits.length <= 1) return false;
+  }
+  return true;
 }
 
 function findUniqueClues(suspects: Suspect[], culprit: Suspect, rng: Rng, index: number): CluePredicate[] | null {
-  const pool = shuffle(rng, candidatePredicates(culprit, index));
-  const maxClues = index < 2 ? 2 : 3;
+  const pool = candidatePredicates(culprit, index, rng);
+  const wantThree = index >= 2;
 
-  // Prefer 2-clue or 3-clue combinations where every clue is genuinely needed (non-redundant when possible).
-  for (let i = 0; i < pool.length; i++) {
-    for (let j = i + 1; j < pool.length; j++) {
-      const pair = [pool[i], pool[j]];
-      const hits = suspects.filter((s) => pair.every((c) => matchesPredicate(s, c)));
-      if (hits.length === 1 && hits[0].id === culprit.id && maxClues === 2) return pair;
-      if (maxClues === 3) {
+  const searchTriples = (): CluePredicate[] | null => {
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        if (hasRedundantOverlap([pool[i], pool[j]])) continue;
         for (let k = j + 1; k < pool.length; k++) {
           const triple = [pool[i], pool[j], pool[k]];
-          const hits3 = suspects.filter((s) => triple.every((c) => matchesPredicate(s, c)));
-          if (hits3.length === 1 && hits3[0].id === culprit.id) return triple;
+          if (hasRedundantOverlap(triple)) continue;
+          const hits = suspects.filter((s) => triple.every((c) => matchesPredicate(s, c)));
+          if (hits.length === 1 && hits[0].id === culprit.id && isMinimalClueSet(suspects, triple)) {
+            return triple;
+          }
         }
       }
     }
+    return null;
+  };
+
+  const searchPairs = (): CluePredicate[] | null => {
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        const pair = [pool[i], pool[j]];
+        if (hasRedundantOverlap(pair)) continue;
+        const hits = suspects.filter((s) => pair.every((c) => matchesPredicate(s, c)));
+        if (hits.length === 1 && hits[0].id === culprit.id && isMinimalClueSet(suspects, pair)) {
+          return pair;
+        }
+      }
+    }
+    return null;
+  };
+
+  if (wantThree) {
+    return searchTriples() ?? searchPairs();
   }
-  return null;
+  return searchPairs();
 }
 
 /** Generates a case with 4 suspects (rounds 0-1) or 6 suspects (rounds 2-4) and a unique culprit. */
@@ -186,6 +232,12 @@ export function generateCase(
   throw new Error(`Could not generate unique detective case (index=${index})`);
 }
 
+const snackWithArticleEn = (snack: SnackKind): string => {
+  if (snack === 'apple') return 'an apple';
+  if (snack === 'carrot') return 'a carrot';
+  return SNACKS[snack].en;
+};
+
 export function predicateText(p: CluePredicate, lang: Lang): string {
   switch (p.kind) {
     case 'glasses':
@@ -204,11 +256,11 @@ export function predicateText(p: CluePredicate, lang: Lang): string {
     case 'snack':
       return lang === 'es'
         ? `lleva ${SNACKS[p.value].es} ${SNACKS[p.value].emoji}`
-        : `has ${SNACKS[p.value].en} ${SNACKS[p.value].emoji}`;
+        : `has ${snackWithArticleEn(p.value)} ${SNACKS[p.value].emoji}`;
     case 'not-snack':
       return lang === 'es'
         ? `no lleva ${SNACKS[p.value].es} ${SNACKS[p.value].emoji}`
-        : `does not have ${SNACKS[p.value].en} ${SNACKS[p.value].emoji}`;
+        : `does not have ${snackWithArticleEn(p.value)} ${SNACKS[p.value].emoji}`;
     case 'habitat':
       return p.value === 'water'
         ? (lang === 'es' ? 'es un animal de agua 🌊' : 'is a water animal 🌊')

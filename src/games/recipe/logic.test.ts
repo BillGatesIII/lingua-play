@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { diagnoseRecipeMistake } from '../../shared/coach';
 import { mulberry32 } from '../../shared/rng';
 import {
   CHEFS, DISHES, INGREDIENTS, LIQUIDS, PANTRY_SIZE, VERBS, checkRecipe, dishComplimentEs,
@@ -135,5 +136,18 @@ describe('recipe logic', () => {
     }
     expect(seenStrawberry.size).toBe(2);
     expect([...seenStrawberry].some((line) => line.includes('Strawberries are not'))).toBe(true);
+
+    // Plural dishes use "them" in English instructions and coach hints
+    const pluralDish = DISHES.find((d) => d.plural)!;
+    const pluralRecipe = generateRecipe(mulberry32(7), 0, pluralDish);
+    expect(recipeSpeech(pluralRecipe, 'en')).toContain(`${pluralRecipe.verb.label.en.toLowerCase()} them`);
+    const otherVerb = VERBS.find((v) => v.id !== pluralRecipe.verb.id)!.id;
+    const hint = diagnoseRecipeMistake(
+      pluralRecipe,
+      pluralRecipe.ingredients.map((i) => i.id),
+      pluralRecipe.targetQuarters,
+      otherVerb,
+    ).hint;
+    expect(hint).toContain(`${pluralRecipe.verb.label.en.toLowerCase()} them!`);
   });
 });

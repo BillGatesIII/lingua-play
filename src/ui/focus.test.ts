@@ -30,4 +30,23 @@ describe('renderKeepingFocus', () => {
     expect(document.activeElement).toBe(container.querySelector('[data-focus="next"]'));
     container.remove();
   });
+
+  it('does not steal focus from elements outside the container even when data-focus keys match', () => {
+    const external = document.createElement('button');
+    external.dataset.focus = 'shared';
+    const container = document.createElement('div');
+    document.body.append(external, container);
+    external.focus();
+    expect(document.activeElement).toBe(external);
+
+    renderKeepingFocus(container, () => {
+      const inner = document.createElement('button');
+      inner.dataset.focus = 'shared';
+      return inner;
+    });
+
+    expect(document.activeElement).toBe(external);
+    external.remove();
+    container.remove();
+  });
 });

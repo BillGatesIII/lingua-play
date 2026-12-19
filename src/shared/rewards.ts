@@ -33,7 +33,8 @@ export const SHELF_EMOJI_ENGLISH: Record<RewardShelf, Record<string, string>> = 
 };
 
 export function rewardEmojiEnglish(shelf: RewardShelf, emoji: string): string | undefined {
-  return SHELF_EMOJI_ENGLISH[shelf][emoji];
+  const map = SHELF_EMOJI_ENGLISH[shelf];
+  return Object.hasOwn(map, emoji) ? map[emoji] : undefined;
 }
 
 export function rewardShelfTotal(shelf: RewardShelf): number {

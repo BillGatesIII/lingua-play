@@ -78,7 +78,8 @@ export interface WordPuzzle extends Word {
 
 export const WORD_ROUND_LENGTH = 5;
 
-const wordLength = (word: Word, lang: Lang): number => word.answer[lang].length;
+const answerLetters = (word: Word, lang: Lang): string => word.answer[lang].replace(/\s+/g, '');
+const wordLength = (word: Word, lang: Lang): number => answerLetters(word, lang).length;
 
 /** Generates a word puzzle progressing from shorter (4-5) to longer (6-9) words for ages 8-12. */
 export function generateWordPuzzle(
@@ -96,7 +97,7 @@ export function generateWordPuzzle(
     return length >= 6;
   });
   const word = pick(rng, filtered.length ? filtered : poolBase);
-  const answer = word.answer[lang];
+  const answer = answerLetters(word, lang);
   const extraCount = index < 2 ? 2 : index < 4 ? 3 : 4;
   const distractors = Array.from({ length: extraCount }, () =>
     pick(rng, [...'abcdefgilmnoprstuv']));
@@ -109,7 +110,7 @@ export function selectedWord(puzzle: WordPuzzle, selectedIds: readonly number[])
 }
 
 export function isWordSolved(puzzle: WordPuzzle, selectedIds: readonly number[], lang: Lang): boolean {
-  return selectedWord(puzzle, selectedIds).toLowerCase() === puzzle.answer[lang].toLowerCase();
+  return selectedWord(puzzle, selectedIds).toLowerCase() === answerLetters(puzzle, lang).toLowerCase();
 }
 
 export function wordClue(puzzle: WordPuzzle, lang: Lang): string {
@@ -117,7 +118,7 @@ export function wordClue(puzzle: WordPuzzle, lang: Lang): string {
 }
 
 export function wordLetterCount(puzzle: WordPuzzle, lang: Lang): number {
-  return puzzle.answer[lang].length;
+  return answerLetters(puzzle, lang).length;
 }
 
 export function wordMistake(attempt: string, rng: Rng): Bi {

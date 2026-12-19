@@ -42,4 +42,10 @@ describe('reward emoji English labels', () => {
     }
     expect(rewardShelfTotal('colors')).toBe(ALL_TARGETS.length);
   });
+
+  it('ignores prototype-chain property names', () => {
+    expect(rewardEmojiEnglish('market', 'constructor')).toBeUndefined();
+    expect(rewardEmojiEnglish('market', 'toString')).toBeUndefined();
+    expect(rewardEmojiEnglish('colors', '__proto__')).toBeUndefined();
+  });
 });

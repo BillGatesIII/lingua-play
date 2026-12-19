@@ -21,7 +21,11 @@ describe('compass logic', () => {
         if (l.clue.kind === 'relative') expect(applyLegs(l.start, l.clue.legs)).toEqual(l.target);
         if (l.clue.kind === 'landmark') expect(applyLegs(l.landmarkPos!, l.clue.legs)).toEqual(l.target);
         if (l.clue.kind === 'coords') expect([l.clue.x, l.clue.y]).toEqual([l.target.x, l.target.y]);
-        if (l.clue.kind === 'coords-legs') expect(applyLegs(l.clue.from, l.clue.legs)).toEqual(l.target);
+        if (l.clue.kind === 'coords-legs') {
+          const origin = l.clue.from;
+          expect(applyLegs(origin, l.clue.legs)).toEqual(l.target);
+          expect(l.rocks.some((r) => r.x === origin.x && r.y === origin.y)).toBe(false);
+        }
       }
     }
   });

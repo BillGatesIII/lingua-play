@@ -45,7 +45,7 @@ export function loadBreakState(): PlayBreakState {
   try {
     const raw = localStorage.getItem(PLAY_BREAK_KEY);
     const parsed = raw ? (JSON.parse(raw) as Record<string, unknown> | null) : null;
-    if (parsed && typeof parsed === 'object' && typeof parsed.sessionDate === 'string' && parsed.sessionDate !== today) {
+    if (parsed && typeof parsed === 'object' && (typeof parsed.sessionDate !== 'string' || parsed.sessionDate !== today)) {
       return resetBreakState();
     }
     memoryBreak = sanitizeBreak(parsed);
@@ -73,6 +73,7 @@ function saveBreakState(state: PlayBreakState): PlayBreakState {
 export function completeGameRound(): { state: PlayBreakState; suggestBreak: boolean } {
   const state = loadBreakState();
   state.roundsSinceBreak += 1;
+  state.resting = false;
   const saved = saveBreakState(state);
   return { state: saved, suggestBreak: saved.roundsSinceBreak >= ROUNDS_BEFORE_BREAK };
 }

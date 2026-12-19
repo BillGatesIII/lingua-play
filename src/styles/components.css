@@ -13,7 +13,7 @@
 .btn--secondary { background: var(--berry); color: var(--white); }
 .btn--ghost { background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
 .btn--lg { min-height: 3.75rem; font-size: var(--text-lg); padding: var(--space-3) var(--space-6); }
-.btn--mini { min-height: 2.25rem; padding: 0 var(--space-3); font-size: var(--text-sm); }
+.btn.btn--mini { min-height: 2.25rem; padding: 0 var(--space-3); font-size: var(--text-sm); }
 
 /* Card */
 .card { border: var(--border); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-lg); background: var(--white); }
@@ -52,6 +52,7 @@
 .voice-bubble--floating {
   top: 4.5rem;
   transform: translateX(-50%);
+  animation-name: pop-floating;
 }
 .voice-bubble--above::after,
 .voice-bubble--below::after {
@@ -80,9 +81,15 @@
   word-break: break-word;
 }
 
+@keyframes pop-floating {
+  0% { transform: translateX(-50%) scale(0.85); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+
 @media (max-height: 760px) {
   .btn { min-height: 2.6rem; padding: var(--space-1) var(--space-4); }
   .btn--lg { min-height: 3.1rem; font-size: var(--text-md); padding: var(--space-2) var(--space-5); }
+  .btn.btn--mini { min-height: 2.1rem; padding: 0 var(--space-3); }
   .card { padding: var(--space-4); }
   .panel { padding: var(--space-3); margin-bottom: var(--space-3); }
 }

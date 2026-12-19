@@ -4,7 +4,7 @@ import { rewardEmojiEnglish, rewardShelfTotal, type RewardShelf } from '../share
 import { playSfx, type SfxKind } from '../shared/sfx';
 import { nextParrotGreeting, resetParrotGreeting, resetSpeechSession } from '../shared/speechDirector';
 import { loadProgress, startFreshAlbum, type Progress } from '../shared/storage';
-import { addHoverVoice } from '../shared/voice';
+import { addHoverVoice, stopSpeech } from '../shared/voice';
 import { Button, Card, SpeakButton, type Tone } from '../ui/components';
 import { h } from '../ui/dom';
 import { renderKeepingFocus } from '../ui/focus';
@@ -163,8 +163,13 @@ export const landingPage: Page = (ctx) => {
   let codeInputValue = '';
   let codeStatus: { text: string; tone: 'ok' | 'err' } | null = null;
   let copiedCode = false;
-  let copyStatus: string | null = null;
+  let copyStatus: { text: string; tone: 'ok' | 'err' } | null = null;
+  let copyToken = 0;
   const celebrateTimers = new Map<HTMLElement, number>();
+  const clearAllCelebrateTimers = () => {
+    for (const timer of celebrateTimers.values()) window.clearTimeout(timer);
+    celebrateTimers.clear();
+  };
   const host = h('div');
   ctx.root.append(host);
 
@@ -231,6 +236,7 @@ export const landingPage: Page = (ctx) => {
   };
 
   function draw(focusTarget?: string) {
+    clearAllCelebrateTimers();
     renderKeepingFocus(host, () => {
       const progress = loadProgress();
       const wrap = h('div');
@@ -275,8 +281,10 @@ export const landingPage: Page = (ctx) => {
         value: codeInputValue,
         placeholder: 'Ej: LP1-XXXX',
         autocomplete: 'off',
-        spellcheck: false,
-        maxlength: 120,
+        autocapitalize: 'characters',
+        autocorrect: 'off',
+        spellcheck: 'false',
+        maxlength: 256,
         'data-focus': 'code-input',
         oninput: (e: Event) => {
           codeInputValue = (e.currentTarget as HTMLInputElement).value;
@@ -289,6 +297,7 @@ export const landingPage: Page = (ctx) => {
         const res = applyAlbumCode(codeInputValue);
         if (res.ok) {
           playSfx('levelUp');
+          copyToken += 1;
           codeInputValue = '';
           copiedCode = false;
           copyStatus = null;
@@ -329,39 +338,62 @@ export const landingPage: Page = (ctx) => {
 
       const handleCopyCode = () => {
         playSfx('pop');
+        const copiedFor = albumCode;
+        const token = ++copyToken;
+        const isStillCurrent = () =>
+          !disposed && codePanelOpen && copyToken === token && encodeAlbumCode(loadProgress()) === copiedFor;
+        const updateCopyFeedback = (copied: boolean, status: { text: string; tone: 'ok' | 'err' } | null) => {
+          copiedCode = copied;
+          copyStatus = status;
+          // If the user is actively typing in the code input, update copy button/status in place so the caret isn't reset.
+          if (document.activeElement?.id === 'album-code-input') {
+            const copyBtn = host.querySelector<HTMLButtonElement>('[data-focus="copy-code"]');
+            if (copyBtn) copyBtn.textContent = copied ? '✅ ¡Copiado!' : '📋 Copiar';
+            const statusEl = host.querySelector<HTMLElement>('[data-live="copy-status"]');
+            if (statusEl) {
+              statusEl.className = status ? `code-box__status code-box__status--${status.tone}` : 'code-box__status';
+              statusEl.textContent = status?.text ?? '';
+            }
+            return;
+          }
+          const lostFocus = !document.activeElement || document.activeElement === document.body;
+          draw(lostFocus ? 'copy-code' : undefined);
+        };
         const markCopied = () => {
-          if (disposed || !codePanelOpen) return;
-          copiedCode = true;
-          copyStatus = null;
-          draw(host.contains(document.activeElement) ? undefined : 'copy-code');
+          if (!isStillCurrent()) return;
+          updateCopyFeedback(true, null);
         };
         const fallbackCopy = () => {
-          if (disposed || !codePanelOpen) return;
-          selectCodeText(codeValueEl);
+          if (!isStillCurrent()) return;
+          const typingInInput = document.activeElement?.id === 'album-code-input';
           let ok = false;
-          try {
-            ok = typeof document.execCommand === 'function' && document.execCommand('copy');
-          } catch {
-            ok = false;
+          if (!typingInInput) {
+            const currentCodeEl = host.querySelector<HTMLElement>('.code-box__value');
+            selectCodeText(currentCodeEl);
+            try {
+              ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+            } catch {
+              ok = false;
+            }
           }
           if (ok) {
             markCopied();
             return;
           }
-          copiedCode = false;
-          copyStatus = 'Selecciona el código y pulsa Ctrl+C para copiarlo.';
-          draw(host.contains(document.activeElement) ? undefined : 'copy-code');
-          selectCodeText(host.querySelector<HTMLElement>('.code-box__value'));
+          updateCopyFeedback(false, { text: 'Selecciona el código y pulsa Ctrl+C para copiarlo.', tone: 'err' });
+          if (!typingInInput) {
+            selectCodeText(host.querySelector<HTMLElement>('.code-box__value'));
+          }
         };
         if (navigator.clipboard?.writeText) {
-          void navigator.clipboard.writeText(albumCode).then(markCopied, fallbackCopy);
+          void navigator.clipboard.writeText(copiedFor).then(markCopied, fallbackCopy);
           return;
         }
         fallbackCopy();
       };
 
       const codePanel = codePanelOpen
-        ? h('div', { class: 'code-box' },
+        ? h('div', { id: 'album-code-panel', class: 'code-box' },
             h('div', { class: 'code-box__section' },
               h('p', { class: 'code-box__label' }, 'Tu código de hoy'),
               codeValueEl
@@ -376,11 +408,11 @@ export const landingPage: Page = (ctx) => {
                 : h('p', { class: 'muted code-box__hint' }, 'Consigue al menos una pegatina para crear tu código.'),
               albumCode
                 ? h('p', {
-                    class: 'code-box__status code-box__status--err',
+                    class: copyStatus ? `code-box__status code-box__status--${copyStatus.tone}` : 'code-box__status',
                     role: 'status',
                     'aria-live': 'polite',
                     'data-live': 'copy-status',
-                  }, copyStatus ?? '')
+                  }, copyStatus?.text ?? '')
                 : null,
               albumCode
                 ? h('p', { class: 'muted code-box__hint' }, 'Apunta este código para traer tus pegatinas otro día o a otro ordenador.')
@@ -418,11 +450,14 @@ export const landingPage: Page = (ctx) => {
               Button('🎟️ Mi código', {
                 variant: 'ghost',
                 className: 'collection__code-btn',
-                pressed: codePanelOpen,
+                expanded: codePanelOpen,
+                controls: codePanelOpen ? 'album-code-panel' : undefined,
                 focusKey: 'code-toggle',
                 onClick: () => {
                   playSfx('pop');
+                  copyToken += 1;
                   codePanelOpen = !codePanelOpen;
+                  if (!codePanelOpen) codeInputValue = '';
                   confirmingErase = false;
                   copiedCode = false;
                   copyStatus = null;
@@ -434,23 +469,32 @@ export const landingPage: Page = (ctx) => {
           h('div', { class: 'collection__grid' },
             ...SHELVES.map((cfg) => shelf(cfg, cfg.items(progress)))),
           confirmingErase
-            ? h('div', { class: 'confirm-box', role: 'alertdialog', 'aria-label': 'Confirmar reinicio' },
-                h('p', { class: 'confirm-box__text' }, '¿Empezar un álbum nuevo para jugar hoy?'),
+            ? h('div', {
+                class: 'confirm-box',
+                role: 'alertdialog',
+                'aria-label': 'Confirmar reinicio',
+                'aria-describedby': 'confirm-erase-text',
+              },
+                h('p', { id: 'confirm-erase-text', class: 'confirm-box__text' }, '¿Empezar un álbum nuevo para jugar hoy?'),
                 Button('Sí, empezar', {
                   variant: 'primary',
                   focusKey: 'confirm-erase',
                   onClick: () => {
                     playSfx('remove');
+                    stopSpeech();
+                    copyToken += 1;
                     startFreshAlbum();
                     resetBreakState();
                     resetSpeechSession();
                     resetParrotGreeting();
                     confirmingErase = false;
                     codePanelOpen = false;
+                    codeInputValue = '';
                     copiedCode = false;
                     copyStatus = null;
                     codeStatus = null;
                     ctx.refresh();
+                    ctx.root.querySelector<HTMLElement>('[data-focus="erase-btn"]')?.focus();
                   },
                 }),
                 Button('Cancelar', {
@@ -464,8 +508,13 @@ export const landingPage: Page = (ctx) => {
                   className: 'collection__erase',
                   focusKey: 'erase-btn',
                   onClick: () => {
+                    copyToken += 1;
                     confirmingErase = true;
                     codePanelOpen = false;
+                    codeInputValue = '';
+                    copiedCode = false;
+                    copyStatus = null;
+                    codeStatus = null;
                     draw('cancel-erase');
                   },
                 })),
@@ -479,8 +528,7 @@ export const landingPage: Page = (ctx) => {
   const stopChoreography = startIconChoreography(host);
   return () => {
     disposed = true;
-    for (const timer of celebrateTimers.values()) window.clearTimeout(timer);
-    celebrateTimers.clear();
+    clearAllCelebrateTimers();
     stopChoreography();
   };
 };

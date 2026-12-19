@@ -1,5 +1,6 @@
 import { localDateKey } from './date';
 import { resetBreakState } from './playBreak';
+import { resetSpeechSession } from './speechDirector';
 
 export { localDateKey } from './date';
 
@@ -34,7 +35,7 @@ export const defaultProgress = (): Progress => ({
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const strs = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 100) : [];
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : [];
 
 /** Validates untrusted stored data and fills in defaults. */
 export function sanitize(raw: unknown): Progress {
@@ -60,7 +61,10 @@ export function sanitize(raw: unknown): Progress {
 }
 
 function resetForDay(sound: boolean, clearBreak: boolean): Progress {
-  if (clearBreak) resetBreakState();
+  if (clearBreak) {
+    resetBreakState();
+    resetSpeechSession();
+  }
   const fresh = defaultProgress();
   fresh.settings = { sound };
   saveProgress(fresh);
@@ -77,11 +81,17 @@ export function loadProgress(): Progress {
   }
   try {
     const text = localStorage.getItem(STORAGE_KEY);
-    const parsed = sanitize(text ? JSON.parse(text) : null);
-    if (parsed.sessionDate !== today) {
-      return resetForDay(parsed.settings.sound, true);
+    if (!text) {
+      sessionProgress = defaultProgress();
+    } else {
+      const raw = JSON.parse(text) as unknown;
+      const parsed = sanitize(raw);
+      const rawDate = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).sessionDate : undefined;
+      if (rawDate !== today) {
+        return resetForDay(parsed.settings.sound, true);
+      }
+      sessionProgress = parsed;
     }
-    sessionProgress = parsed;
   } catch {
     sessionProgress = defaultProgress();
   }

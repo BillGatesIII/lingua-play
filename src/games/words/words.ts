@@ -74,6 +74,7 @@ export const wordsPage: Page = (ctx) => {
   }
 
   function next() {
+    if (!solved || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= WORD_ROUND_LENGTH) {
@@ -141,13 +142,16 @@ export const wordsPage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'sea',
           title: '¡Taller de palabras terminado! ✨',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'palabras encontradas' }, solvedWords.join(' · ')),
+          art: h('p', { class: 'big-emoji' }, solvedWords.join(' · ')),
           body: '¡Buen trabajo con esas letras! Vuelve cuando quieras.',
           againLabel: 'Otra vez',
           againVoice: 'Play again',
           againFocusKey: 'play-again',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus^="tile-"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }
@@ -197,11 +201,15 @@ export const wordsPage: Page = (ctx) => {
             h('p', { class: 'muted' }, `${targetLen} letras`),
           ]),
           Panel('🔠 Forma la palabra', [
-            h('div', {
-              class: 'word-answer',
+            h('span', {
+              class: 'sr-only',
               'aria-live': 'polite',
               'data-live': 'answer',
-              'aria-label': answer || 'Ninguna letra seleccionada',
+            }, answer || 'Ninguna letra seleccionada'),
+            h('div', {
+              class: 'word-answer',
+              role: 'group',
+              'aria-label': 'Palabra formada',
             }, ...slots),
             h('div', { class: 'letter-rack' }, ...tiles),
             h('p', { class: 'muted' }, 'Toca las letras o escríbelas con el teclado.'),

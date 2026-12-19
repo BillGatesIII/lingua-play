@@ -48,4 +48,18 @@ describe('word puzzle logic', () => {
     expect(mistake.es).toContain('GATO');
     expect(mistake.en).toContain('GATO');
   });
+
+  it('never generates whitespace tiles even for multi-word English entries like ice cream', () => {
+    const excludeAllButIceCream = WORDS.filter((w) => w.emoji !== '🍦').map((w) => w.emoji);
+    const puzzle = generateWordPuzzle(mulberry32(9), 4, 'en', excludeAllButIceCream);
+    expect(puzzle.answer.en).toBe('ice cream');
+    expect(puzzle.tiles.every((t) => !/\s/.test(t.letter))).toBe(true);
+    expect(wordLetterCount(puzzle, 'en')).toBe(8);
+    const ids = [...'icecream'].reduce<number[]>((acc, ch) => {
+      const tile = puzzle.tiles.find((t) => t.letter === ch && !acc.includes(t.id));
+      if (tile) acc.push(tile.id);
+      return acc;
+    }, []);
+    expect(isWordSolved(puzzle, ids, 'en')).toBe(true);
+  });
 });

@@ -15,8 +15,26 @@ describe('detective logic', () => {
         const matches = c.suspects.filter((s) => c.clues.every((p) => matchesPredicate(s, p)));
         expect(matches).toHaveLength(1);
         expect(matches[0].id).toBe(c.culpritId);
+
+        // Every clue is genuinely needed (minimal) and never mixes redundant hat/snack predicates
+        for (let skip = 0; skip < c.clues.length; skip++) {
+          const withoutOne = c.suspects.filter((s) =>
+            c.clues.every((p, idx) => idx === skip || matchesPredicate(s, p)));
+          expect(withoutOne.length).toBeGreaterThan(1);
+        }
+        const kinds = c.clues.map((p) => p.kind);
+        expect(kinds.filter((k) => k === 'not-hat').length).toBeLessThanOrEqual(1);
+        expect(kinds.filter((k) => k === 'not-snack').length).toBeLessThanOrEqual(1);
+        expect(kinds.includes('hat') && kinds.includes('not-hat')).toBe(false);
+        expect(kinds.includes('snack') && kinds.includes('not-snack')).toBe(false);
       }
     }
+  });
+
+  it('uses grammatical English articles for snack clues', () => {
+    expect(predicateText({ kind: 'snack', value: 'apple' }, 'en')).toContain('has an apple');
+    expect(predicateText({ kind: 'not-snack', value: 'carrot' }, 'en')).toContain('does not have a carrot');
+    expect(predicateText({ kind: 'snack', value: 'cheese' }, 'en')).toContain('has cheese');
   });
 
   it('formats all clue predicates cleanly in both languages', () => {

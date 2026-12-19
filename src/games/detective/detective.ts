@@ -73,11 +73,12 @@ export const detectivePage: Page = (ctx) => {
       playSfx('oops');
       const line = director.encourage(advice.hint, alibi.en);
       speakEnglish(line, { anchor, mode: 'event' });
-      say(alibi.es);
+      say(alibi.es, `clear-${s.id}`);
     }
   }
 
   function nextCase() {
+    if (!solved || closed) return;
     index++;
     director.nextPuzzle();
     if (index >= CASES_PER_ROUND) {
@@ -137,7 +138,7 @@ export const detectivePage: Page = (ctx) => {
       h('li', {}, SpeakButton(t.es, {
         english: t.en,
         className: 'suspect-card__trait-btn',
-        ariaLabel: `${t.es} (${t.en})`,
+        ariaLabel: `${t.es} (escuchar en inglés)`,
       })))),
     h('div', { class: 'suspect-card__actions' },
       Button(
@@ -146,9 +147,8 @@ export const detectivePage: Page = (ctx) => {
           variant: 'ghost',
           className: 'btn--mini',
           disabled: solved,
-          pressed: isCleared,
           focusKey: `clear-${s.id}`,
-          ariaLabel: `Descartar a ${s.name}`,
+          ariaLabel: isCleared ? `Volver a incluir a ${s.name}` : `Descartar a ${s.name}`,
           voiceHover: isCleared ? 'Undo' : 'Rule out',
           onClick: () => toggleCleared(s.id),
         },
@@ -177,13 +177,16 @@ export const detectivePage: Page = (ctx) => {
         wrap.append(EndCard({
           tone: 'lemon',
           title: '¡Todos los misterios resueltos! 🕵️',
-          art: h('p', { class: 'big-emoji', 'aria-label': 'insignias' }, badges.join(' ')),
+          art: h('p', { class: 'big-emoji', role: 'img', 'aria-label': 'insignias' }, badges.join(' ')),
           body: '¡Ningún enigma se le escapa a la agencia Lupa!',
           againLabel: 'Más misterios',
           againVoice: 'More mysteries',
           againFocusKey: 'another-casebook',
-          onAgain: () => ctx.refresh(),
-          onBreakChange: () => draw(),
+          onAgain: () => {
+            ctx.refresh();
+            ctx.root.querySelector<HTMLElement>('[data-focus^="clear-"]')?.focus();
+          },
+          onBreakChange: (nextFocus) => draw(nextFocus),
         }));
         return wrap;
       }

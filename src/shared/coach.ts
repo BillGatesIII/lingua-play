@@ -426,8 +426,9 @@ export function diagnoseRecipeMistake(
   }
 
   if (verbId !== recipe.verb.id) {
+    const pronoun = recipe.dish.plural ? 'them' : 'it';
     return {
-      hint: `Check the last step — you need to ${recipe.verb.label.en.toLowerCase()} it!`,
+      hint: `Check the last step — you need to ${recipe.verb.label.en.toLowerCase()} ${pronoun}!`,
     };
   }
 
@@ -438,8 +439,8 @@ const stripAccents = (s: string): string => s.normalize('NFD').replace(/\p{Diacr
 
 /** Diagnoses a wrong spelling attempt in Word Workshop without giving away the answer. */
 export function diagnoseWordMistake(puzzle: WordPuzzle, attempt: string, lang: Lang): CoachAdvice {
-  const target = puzzle.answer[lang].normalize('NFC').toLocaleLowerCase(lang).trim();
-  const guess = attempt.normalize('NFC').toLocaleLowerCase(lang).trim();
+  const target = puzzle.answer[lang].normalize('NFC').toLocaleLowerCase(lang).replace(/\s+/g, '');
+  const guess = attempt.normalize('NFC').toLocaleLowerCase(lang).replace(/\s+/g, '');
 
   if (!guess) {
     return { hint: 'Tap the picture or Berta the owl to hear the clue again!' };

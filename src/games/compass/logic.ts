@@ -180,8 +180,13 @@ export function generateLevel(rng: Rng, index: number): Level {
     }
     if (!inside(size, target) || same(target, start)) continue;
     if (landmarkPos && (same(landmarkPos, start) || same(landmarkPos, target))) continue;
+    const clueOrigin = clue.kind === 'coords-legs' ? clue.from : undefined;
     const free = shuffle(rng, Array.from({ length: size * size }, (_, i) => ({ x: (i % size) + 1, y: Math.floor(i / size) + 1 })))
-      .filter((p) => !same(p, start) && !same(p, target) && !(landmarkPos && same(p, landmarkPos)));
+      .filter((p) =>
+        !same(p, start)
+        && !same(p, target)
+        && !(landmarkPos && same(p, landmarkPos))
+        && !(clueOrigin && same(p, clueOrigin)));
     const rocks = free.slice(0, rockCount);
     const best = shortestPath(size, rocks, start, target);
     if (best < 0) continue;
