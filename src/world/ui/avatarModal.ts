@@ -1,0 +1,192 @@
+import { GEAR_CATALOG, GEAR_SLOT_LABELS, gearUnlockHint, type GearId, type GearSlot } from '../../shared/gear';
+import {
+  CLOTHING_COLORS,
+  HAIR_COLORS,
+  HAIR_STYLES,
+  loadProfile,
+  OUTFIT_STYLES,
+  PARROT_SCHEMES,
+  SKIN_TONES,
+  updateProfile,
+  type HairStyle,
+  type OutfitStyle,
+  type PlayerProfile,
+} from '../../shared/profile';
+import { playSfx } from '../../shared/sfx';
+import { speakEnglish } from '../../shared/voice';
+import { Button } from '../../ui/components';
+import { h } from '../../ui/dom';
+
+const HAIR_LABELS: Record<HairStyle, string> = {
+  short: 'Corto',
+  bob: 'Melena',
+  long: 'Largo',
+  ponytail: 'Coleta',
+  pigtails: 'Dos coletas',
+  braids: 'Trenzas',
+  curly: 'Rizado',
+  spiky: 'Punta',
+};
+
+const OUTFIT_LABELS: Record<OutfitStyle, string> = {
+  tshirt: 'Camiseta',
+  hoodie: 'Sudadera',
+  dress: 'Vestido',
+  overalls: 'Peto',
+};
+
+const PARROT_LABELS = ['Tropical', 'Océano', 'Baya', 'Coral', 'Sol'];
+
+export interface AvatarModalOptions {
+  onChange(profile: PlayerProfile): void;
+  onSpin(deltaYaw: number): void;
+  onClose(): void;
+}
+
+export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
+  let tab: 'look' | 'gear' = 'look';
+  const wrap = h('aside', {
+    class: 'world-drawer',
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-label': 'Vestidor de personaje',
+  });
+
+  const apply = (fn: (p: PlayerProfile) => void) => {
+    const next = updateProfile((p) => {
+      fn(p);
+      p.hasCustomized = true;
+    });
+    playSfx('pop');
+    opts.onChange(next);
+    render();
+  };
+
+  const swatchRow = (label: string, colors: readonly string[], selected: number, onPick: (idx: number) => void) =>
+    h('div', { class: 'wd-group' },
+      h('p', { class: 'wd-label' }, label),
+      h('div', { class: 'wd-swatches' },
+        ...colors.map((hex, idx) => h('button', {
+          type: 'button',
+          class: idx === selected ? 'wd-swatch wd-swatch--active' : 'wd-swatch',
+          style: `background:${hex}`,
+          'aria-label': `${label} ${idx + 1}`,
+          'aria-pressed': String(idx === selected),
+          onclick: () => onPick(idx),
+        }))));
+
+  const renderLook = (p: PlayerProfile) => h('div', { class: 'wd-body' },
+    swatchRow('Piel', SKIN_TONES, p.avatar.skinTone, (i) => apply((x) => { x.avatar.skinTone = i; })),
+    h('div', { class: 'wd-group' },
+      h('p', { class: 'wd-label' }, 'Peinado'),
+      h('div', { class: 'wd-chips' },
+        ...HAIR_STYLES.map((style) => Button(HAIR_LABELS[style], {
+          variant: p.avatar.hairStyle === style ? 'secondary' : 'ghost',
+          className: 'btn--mini',
+          onClick: () => apply((x) => { x.avatar.hairStyle = style; }),
+        })))),
+    swatchRow('Color de pelo', HAIR_COLORS, p.avatar.hairColor, (i) => apply((x) => { x.avatar.hairColor = i; })),
+    h('div', { class: 'wd-group' },
+      h('p', { class: 'wd-label' }, 'Ropa'),
+      h('div', { class: 'wd-chips' },
+        ...OUTFIT_STYLES.map((style) => Button(OUTFIT_LABELS[style], {
+          variant: p.avatar.outfitStyle === style ? 'secondary' : 'ghost',
+          className: 'btn--mini',
+          onClick: () => apply((x) => { x.avatar.outfitStyle = style; }),
+        })))),
+    swatchRow('Color de arriba', CLOTHING_COLORS, p.avatar.shirtColor, (i) => apply((x) => { x.avatar.shirtColor = i; })),
+    swatchRow('Color de abajo', CLOTHING_COLORS, p.avatar.pantsColor, (i) => apply((x) => { x.avatar.pantsColor = i; })),
+    h('div', { class: 'wd-group' },
+      h('p', { class: 'wd-label' }, 'Gafas'),
+      Button(p.avatar.glasses ? '👓 Con gafas' : '😊 Sin gafas', {
+        variant: p.avatar.glasses ? 'primary' : 'ghost',
+        className: 'btn--mini',
+        onClick: () => apply((x) => { x.avatar.glasses = !x.avatar.glasses; }),
+      })),
+    h('div', { class: 'wd-group' },
+      h('p', { class: 'wd-label' }, '🦜 Color de Loro'),
+      h('div', { class: 'wd-chips' },
+        ...PARROT_SCHEMES.map((s, idx) => Button(PARROT_LABELS[idx] ?? s.id, {
+          variant: p.avatar.parrotScheme === idx ? 'secondary' : 'ghost',
+          className: 'btn--mini',
+          onClick: () => apply((x) => { x.avatar.parrotScheme = idx; }),
+        })))),
+  );
+
+  const renderGear = (p: PlayerProfile) => {
+    const unlocked = new Set<GearId>(p.unlockedGear);
+    const slots: GearSlot[] = ['hat', 'back', 'hand', 'accessory'];
+    return h('div', { class: 'wd-body' },
+      h('p', { class: 'muted wd-count' }, `🎁 Equipo desbloqueado: ${unlocked.size} / ${GEAR_CATALOG.length}`),
+      ...slots.map((slot) => h('div', { class: 'wd-group' },
+        h('p', { class: 'wd-label' }, GEAR_SLOT_LABELS[slot].es),
+        h('div', { class: 'wd-gear-grid' },
+          h('button', {
+            type: 'button',
+            class: p.equipped[slot] === null ? 'wd-gear wd-gear--active' : 'wd-gear',
+            onclick: () => apply((x) => { x.equipped[slot] = null; }),
+          }, '✖️ Nada'),
+          ...GEAR_CATALOG.filter((g) => g.slot === slot).map((item) => {
+            const isUnlocked = unlocked.has(item.id);
+            const isEquipped = p.equipped[slot] === item.id;
+            const hint = gearUnlockHint(item);
+            return h('button', {
+              type: 'button',
+              class: isEquipped
+                ? 'wd-gear wd-gear--active'
+                : isUnlocked
+                  ? 'wd-gear'
+                  : 'wd-gear wd-gear--locked',
+              title: isUnlocked ? item.name.en : hint.es,
+              onclick: () => {
+                if (!isUnlocked) {
+                  playSfx('oops');
+                  speakEnglish(hint.en, { mode: 'click' });
+                  return;
+                }
+                speakEnglish(item.name.en, { mode: 'click' });
+                apply((x) => { x.equipped[slot] = item.id; });
+              },
+            },
+            h('span', { class: 'wd-gear__icon' }, isUnlocked ? item.emoji : '🔒'),
+            h('span', { class: 'wd-gear__name' }, item.name.es),
+            !isUnlocked ? h('span', { class: 'wd-gear__hint' }, hint.es) : null);
+          })))));
+  };
+
+  const render = () => {
+    const p = loadProfile();
+    wrap.replaceChildren(
+      h('div', { class: 'wd-head' },
+        h('h2', {}, '🪞 Mi personaje'),
+        h('div', { class: 'wd-head-btns' },
+          Button('⟲', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
+          Button('⟳', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
+          Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar vestidor', onClick: () => opts.onClose() }))),
+      h('div', { class: 'wd-tabs' },
+        Button('🎨 Aspecto', {
+          variant: tab === 'look' ? 'primary' : 'ghost',
+          className: 'btn--mini',
+          onClick: () => { tab = 'look'; render(); },
+        }),
+        Button('🎒 Equipo', {
+          variant: tab === 'gear' ? 'primary' : 'ghost',
+          className: 'btn--mini',
+          onClick: () => { tab = 'gear'; render(); },
+        })),
+      tab === 'look' ? renderLook(p) : renderGear(p),
+      h('div', { class: 'wd-foot' },
+        Button('✅ ¡Listo!', {
+          variant: 'primary',
+          large: true,
+          onClick: () => {
+            playSfx('surprise');
+            opts.onClose();
+          },
+        })),
+    );
+  };
+
+  render();
+  return wrap;
+}

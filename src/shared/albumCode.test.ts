@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyAlbumCode, decodeAlbumCode, encodeAlbumCode } from './albumCode';
+import { applyAlbumCode, applyWorldCode, decodeAlbumCode, decodeWorldCode, encodeAlbumCode, encodeWorldCode } from './albumCode';
+import { GEAR_CATALOG } from './gear';
+import { defaultProfile, loadProfile, resetProfile, updateProfile } from './profile';
 import { SHELF_EMOJI_ENGLISH, type RewardShelf } from './rewards';
 import { clearProgress, defaultProgress, loadProgress, updateProgress } from './storage';
 
@@ -146,5 +148,201 @@ describe('albumCode', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('round-trips LP2- world codes including avatar, mood, quests, unlocked & equipped gear', () => {
+    resetProfile();
+    const p = defaultProgress();
+    p.market.stickers = ['🍎', '🧀'];
+    p.garden.flowers = ['🌷', '🌻'];
+    const prof = defaultProfile();
+    prof.avatar = {
+      skinTone: 3,
+      hairStyle: 'braids',
+      hairColor: 5,
+      outfitStyle: 'dress',
+      shirtColor: 6,
+      pantsColor: 1,
+      glasses: true,
+      parrotScheme: 2,
+    };
+    prof.mood = 'evening';
+    prof.hasCustomized = true;
+    prof.questsCompleted = 4;
+    prof.unlockedGear = ['captain-hat', 'bee-wings', 'explorer-hat'];
+    prof.equipped = { hat: 'captain-hat', back: 'bee-wings', hand: null, accessory: null };
+
+    const code = encodeWorldCode(p, prof);
+    expect(code.startsWith('LP2-')).toBe(true);
+
+    const decoded = decodeWorldCode(code);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok || decoded.version !== 2) return;
+    expect(decoded.stickers.market).toEqual(['🍎', '🧀']);
+    expect(decoded.stickers.garden).toEqual(['🌷', '🌻']);
+    expect(decoded.avatar).toEqual(prof.avatar);
+    expect(decoded.mood).toBe('evening');
+    expect(decoded.questsCompleted).toBe(4);
+    expect(decoded.unlockedGear).toEqual(prof.unlockedGear);
+    expect(decoded.equipped).toEqual(prof.equipped);
+
+    clearProgress();
+    resetProfile();
+    updateProfile((cur) => { cur.unlockedGear = ['artist-beret']; });
+    const applied = applyWorldCode(code);
+    expect(applied).toEqual({
+      ok: true,
+      version: 2,
+      totalLoaded: 4,
+      addedCount: 4,
+      addedGearCount: 6,
+    });
+    expect(loadProfile().unlockedGear).toEqual([
+      'artist-beret',
+      'captain-hat',
+      'bee-wings',
+      'explorer-hat',
+      'market-apron',
+      'flower-crown',
+      'star-backpack',
+    ]);
+    expect(loadProfile().equipped.hat).toBe('captain-hat');
+    expect(loadProfile().mood).toBe('evening');
+
+    // Also verifies applyWorldCode accepts legacy LP1- codes and syncs unlocked gear
+    const legacyCode = encodeAlbumCode(p);
+    clearProgress();
+    resetProfile();
+    const legacyApplied = applyWorldCode(legacyCode);
+    expect(legacyApplied.ok).toBe(true);
+    if (legacyApplied.ok) {
+      expect(legacyApplied.version).toBe(1);
+      expect(legacyApplied.addedCount).toBe(4);
+      expect(legacyApplied.addedGearCount).toBeGreaterThanOrEqual(2);
+    }
+    expect(loadProfile().unlockedGear).toContain('market-apron');
+    expect(loadProfile().unlockedGear).toContain('flower-crown');
+  });
+
+  it('freezes GEAR_CATALOG order for LP2- backwards compatibility', () => {
+    expect(GEAR_CATALOG.map((g) => g.id)).toEqual([
+      'market-apron',
+      'wicker-basket',
+      'merchant-hat',
+      'captain-hat',
+      'spyglass',
+      'compass-belt',
+      'artist-beret',
+      'rainbow-scarf',
+      'paint-wand',
+      'chef-hat',
+      'wooden-spoon',
+      'berry-cape',
+      'conductor-cap',
+      'train-whistle',
+      'pocket-watch',
+      'detective-hat',
+      'magnifying-glass',
+      'sleuth-cape',
+      'owl-wizard-hat',
+      'magic-quill',
+      'spell-book',
+      'flower-crown',
+      'bee-wings',
+      'watering-can',
+      'explorer-hat',
+      'star-backpack',
+      'firefly-lantern',
+    ]);
+  });
+
+  it('rejects malformed and checksum-corrupted LP2- codes', () => {
+    expect(decodeWorldCode('   ')).toEqual({ ok: false, error: 'empty' });
+    expect(decodeWorldCode('LP2-!')).toEqual({ ok: false, error: 'format' });
+    expect(decodeWorldCode(`LP2-${'A'.repeat(260)}`)).toEqual({ ok: false, error: 'format' });
+
+    const p = defaultProgress();
+    const prof = defaultProfile();
+    prof.unlockedGear = ['chef-hat'];
+    const code = encodeWorldCode(p, prof);
+    const last = code.slice(-1);
+    const corrupted = code.slice(0, -1) + (last === 'A' ? 'B' : 'A');
+    expect(decodeWorldCode(corrupted)).toEqual({ ok: false, error: 'checksum' });
+  });
+
+  it('encodes LP2- with zero stickers and safely sanitizes NaN / out-of-range / questsCompleted > 255', () => {
+    const empty = defaultProgress();
+    const bad = defaultProfile();
+    bad.avatar.skinTone = Number.NaN;
+    bad.avatar.hairColor = 99.7;
+    bad.avatar.shirtColor = -3;
+    bad.questsCompleted = 999;
+
+    const code = encodeWorldCode(empty, bad);
+    expect(code.startsWith('LP2-')).toBe(true);
+    const decoded = decodeWorldCode(code);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok || decoded.version !== 2) return;
+    expect(decoded.stickerCount).toBe(0);
+    expect(decoded.questsCompleted).toBe(255);
+    expect(decoded.avatar.skinTone).toBe(defaultProfile().avatar.skinTone);
+    expect(decoded.avatar.hairColor).toBe(defaultProfile().avatar.hairColor);
+    expect(decoded.avatar.shirtColor).toBe(defaultProfile().avatar.shirtColor);
+  });
+
+  it('preserves existing customized look when merging another LP2- code by default', () => {
+    resetProfile();
+    updateProfile((cur) => {
+      cur.hasCustomized = true;
+      cur.mood = 'afternoon';
+      cur.avatar.hairStyle = 'curly';
+      cur.unlockedGear = ['artist-beret'];
+      cur.equipped.hat = 'artist-beret';
+    });
+
+    const otherProf = defaultProfile();
+    otherProf.hasCustomized = false;
+    otherProf.mood = 'evening';
+    otherProf.avatar.hairStyle = 'spiky';
+    otherProf.unlockedGear = ['chef-hat'];
+    otherProf.equipped.hat = 'chef-hat';
+    const otherCode = encodeWorldCode(defaultProgress(), otherProf);
+
+    const res = applyWorldCode(otherCode);
+    expect(res.ok).toBe(true);
+    const after = loadProfile();
+    expect(after.hasCustomized).toBe(true);
+    expect(after.mood).toBe('afternoon');
+    expect(after.avatar.hairStyle).toBe('curly');
+    expect(after.equipped.hat).toBe('artist-beret');
+    expect(after.unlockedGear).toContain('artist-beret');
+    expect(after.unlockedGear).toContain('chef-hat');
+  });
+
+  it('decodes a hardcoded golden LP2- code snapshot', () => {
+    const p = defaultProgress();
+    p.market.stickers = ['🍎'];
+    const prof = defaultProfile();
+    prof.avatar.skinTone = 2;
+    prof.avatar.hairStyle = 'bob';
+    prof.avatar.glasses = true;
+    prof.mood = 'afternoon';
+    prof.hasCustomized = true;
+    prof.questsCompleted = 3;
+    prof.unlockedGear = ['market-apron', 'explorer-hat'];
+    prof.equipped = { hat: 'explorer-hat', back: null, hand: null, accessory: 'market-apron' };
+
+    const golden = 'LP2-2000-0000-0000-0000-0000-0000-0001-1000-020R-400C-T516-498M-VBA';
+    expect(encodeWorldCode(p, prof)).toBe(golden);
+    const decoded = decodeWorldCode(golden);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok || decoded.version !== 2) return;
+    expect(decoded.stickers.market).toEqual(['🍎']);
+    expect(decoded.avatar.hairStyle).toBe('bob');
+    expect(decoded.avatar.glasses).toBe(true);
+    expect(decoded.mood).toBe('afternoon');
+    expect(decoded.questsCompleted).toBe(3);
+    expect(decoded.unlockedGear).toEqual(['market-apron', 'explorer-hat']);
+    expect(decoded.equipped).toEqual(prof.equipped);
   });
 });

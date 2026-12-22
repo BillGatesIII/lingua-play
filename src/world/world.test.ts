@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { InputController } from './engine/inputController';
+import { isWebGLAvailable } from './engine/sceneManager';
+import { resetWebGLCacheForTest } from './engine/webgl';
+import { CollisionWorld, getTerrainHeight, LANDMARK_PADS } from './engine/terrain';
+import { worldPage } from './worldPage';
+
+describe('Isla Lingua 3D world', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetWebGLCacheForTest();
+    document.body.innerHTML = '';
+  });
+
+  it('detects lack of WebGL2 safely and falls back to classic landing page without app--world', () => {
+    expect(isWebGLAvailable()).toBe(false);
+    const app = document.createElement('div');
+    app.id = 'app';
+    app.classList.add('app--world');
+    const root = document.createElement('main');
+    app.append(root);
+    document.body.append(app);
+    const cleanup = worldPage({ root, refresh: () => {} });
+    expect(root.textContent).toContain('Lingua Play');
+    expect(root.textContent).toContain('Market Quest');
+    expect(app.classList.contains('app--world')).toBe(false);
+    if (typeof cleanup === 'function') cleanup();
+  });
+
+  it('rejects WebGL1-only contexts and releases WebGL2 probe context', () => {
+    const loseContext = vi.fn();
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    try {
+      HTMLCanvasElement.prototype.getContext = vi.fn((type: string) => {
+        if (type === 'webgl') return {} as RenderingContext;
+        return null;
+      }) as typeof HTMLCanvasElement.prototype.getContext;
+      expect(isWebGLAvailable()).toBe(false);
+
+      resetWebGLCacheForTest();
+      HTMLCanvasElement.prototype.getContext = vi.fn((type: string) => {
+        if (type === 'webgl2') {
+          return { getExtension: () => ({ loseContext }) } as unknown as RenderingContext;
+        }
+        return null;
+      }) as typeof HTMLCanvasElement.prototype.getContext;
+      expect(isWebGLAvailable()).toBe(true);
+      expect(loseContext).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      resetWebGLCacheForTest();
+    }
+  });
+
+  it('removes InputController listeners on dispose and ignores keys on focused buttons', () => {
+    const canvas = document.createElement('canvas');
+    const camera = new THREE.PerspectiveCamera();
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    const onJump = vi.fn();
+    const onEscape = vi.fn();
+    const onInteractKey = vi.fn();
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+    const ctrl = new InputController(canvas, camera, ground, {
+      onGroundClick: () => {},
+      onInteractableClick: () => {},
+      onHoverChange: () => {},
+      onJump,
+      onInteractKey,
+      onToggleMap: () => {},
+      onEscape,
+      onOrbitDelta: () => {},
+      onZoomDelta: () => {},
+      onStationPointerClick: () => false,
+      onStationPointerMove: () => null,
+      onStationPointerDrag: () => false,
+      isStationActive: () => false,
+      isModalOpen: () => false,
+    });
+
+    const btn = document.createElement('button');
+    document.body.append(btn);
+    btn.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+    btn.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    expect(onInteractKey).not.toHaveBeenCalled();
+    expect(onJump).not.toHaveBeenCalled();
+
+    btn.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+    expect(onEscape).toHaveBeenCalledTimes(1);
+
+    ctrl.dispose();
+    const removedEvents = removeSpy.mock.calls.map(([ev]) => ev);
+    expect(removedEvents).toContain('keydown');
+    expect(removedEvents).toContain('keyup');
+    expect(removedEvents).toContain('pointermove');
+    expect(removedEvents).toContain('pointerup');
+    expect(removedEvents).toContain('pointercancel');
+    expect(removedEvents).toContain('blur');
+    removeSpy.mockRestore();
+  });
+
+  it('keeps every landmark pad flat and walkable while ocean stays below water level', () => {
+    const world = new CollisionWorld();
+    for (const pad of Object.values(LANDMARK_PADS)) {
+      const hCenter = getTerrainHeight(pad.x, pad.z);
+      const hEdge = getTerrainHeight(pad.x + pad.padRadius * 0.6, pad.z);
+      expect(Math.abs(hCenter - pad.height)).toBeLessThan(0.05);
+      expect(Math.abs(hEdge - pad.height)).toBeLessThan(0.05);
+      expect(world.isWalkable(pad.x, pad.z)).toBe(true);
+    }
+
+    expect(getTerrainHeight(0, 62)).toBeLessThan(0);
+    expect(world.isWalkable(0, 62)).toBe(false);
+
+    world.addCircle(5, 5, 2);
+    const pushed = world.resolveMovement(5.2, 5, 0.7);
+    expect(Math.hypot(pushed.x - 5, pushed.z - 5)).toBeGreaterThanOrEqual(2.69);
+  });
+});

@@ -1,4 +1,4 @@
-import { applyAlbumCode, encodeAlbumCode } from '../shared/albumCode';
+import { applyWorldCode, encodeAlbumCode } from '../shared/albumCode';
 import { resetBreakState } from '../shared/playBreak';
 import { rewardEmojiEnglish, rewardShelfTotal, type RewardShelf } from '../shared/rewards';
 import { playSfx, type SfxKind } from '../shared/sfx';
@@ -279,7 +279,7 @@ export const landingPage: Page = (ctx) => {
         type: 'text',
         class: 'code-box__input',
         value: codeInputValue,
-        placeholder: 'Ej: LP1-XXXX',
+        placeholder: 'Ej: LP2-XXXX o LP1-XXXX',
         autocomplete: 'off',
         autocapitalize: 'characters',
         autocorrect: 'off',
@@ -294,7 +294,7 @@ export const landingPage: Page = (ctx) => {
       const handleLoadCode = (e: Event) => {
         e.preventDefault();
         codeInputValue = codeInputEl.value;
-        const res = applyAlbumCode(codeInputValue);
+        const res = applyWorldCode(codeInputValue);
         if (res.ok) {
           playSfx('levelUp');
           copyToken += 1;
@@ -302,8 +302,8 @@ export const landingPage: Page = (ctx) => {
           copiedCode = false;
           copyStatus = null;
           codeStatus = {
-            text: res.addedCount > 0
-              ? `🎉 ¡Álbum cargado! +${res.addedCount} ${res.addedCount === 1 ? 'pegatina nueva' : 'pegatinas nuevas'}.`
+            text: res.addedCount > 0 || res.addedGearCount > 0
+              ? `🎉 ¡Álbum cargado! +${res.addedCount} ${res.addedCount === 1 ? 'pegatina nueva' : 'pegatinas nuevas'}${res.addedGearCount > 0 ? `, +${res.addedGearCount} equipo` : ''}.`
               : '✨ ¡Listo! Ya tenías todas esas pegatinas en tu álbum.',
             tone: 'ok',
           };
@@ -312,7 +312,7 @@ export const landingPage: Page = (ctx) => {
           playSfx('oops');
           codeStatus = {
             text: res.error === 'empty'
-              ? 'Escribe un código primero (por ejemplo, LP1-...).'
+              ? 'Escribe un código primero (por ejemplo, LP2-... o LP1-...).'
               : 'Ese código no coincide. Revísalo e inténtalo otra vez.',
             tone: 'err',
           };
