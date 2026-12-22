@@ -2,6 +2,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/games.css';
+import './styles/world.css';
 import { colorsPage } from './games/colors/colors';
 import { compassPage } from './games/compass/compass';
 import { detectivePage } from './games/detective/detective';
@@ -12,6 +13,7 @@ import { stationPage } from './games/station/station';
 import { wordsPage } from './games/words/words';
 import { landingPage } from './pages/landing';
 import type { Page, PageCleanup } from './pages/types';
+import { worldPage } from './world/worldPage';
 import { finishPlayBreak, loadBreakState } from './shared/playBreak';
 import { bindAudioUnlock, cancelPendingSfx, playSfx } from './shared/sfx';
 import { loadProgress, localDateKey, updateProgress } from './shared/storage';
@@ -20,7 +22,8 @@ import { Button } from './ui/components';
 import { h } from './ui/dom';
 
 const routes: Record<string, Page> = {
-  '/': landingPage,
+  '/': worldPage,
+  '/classic': landingPage,
   '/market': marketPage,
   '/compass': compassPage,
   '/colors': colorsPage,
@@ -69,6 +72,8 @@ function drawHeader() {
     }
     drawHeader();
   };
+  const isWorld = (location.hash.replace(/^#/, '') || '/') === '/';
+  app.classList.toggle('app--world', isWorld);
   header.replaceChildren(
     h('a', {
       class: 'logo',
@@ -78,6 +83,15 @@ function drawHeader() {
       },
     }, h('span', { 'aria-hidden': 'true' }, '🦜 '), 'Lingua Play'),
     h('div', { class: 'toolbar' },
+      !isWorld
+        ? Button('🏝️ Mundo 3D', {
+            variant: 'ghost',
+            href: '#/',
+            focusKey: 'world-link',
+            ariaLabel: 'Ir al mundo 3D',
+            onClick: () => playSfx('step'),
+          })
+        : null,
       Button(sound ? '🔊 Sonido' : '🔇 Silencio', {
         variant: 'ghost',
         pressed: sound,
@@ -102,7 +116,7 @@ function render() {
   drawHeader();
   main.replaceChildren();
   const path = location.hash.replace(/^#/, '') || '/';
-  const page = Object.hasOwn(routes, path) ? routes[path] : landingPage;
+  const page = Object.hasOwn(routes, path) ? routes[path] : worldPage;
   cleanup = page({ root: main, refresh: render });
 }
 

@@ -11,12 +11,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "visual-check": "node scripts/visual-check.mjs",
     "deploy:t630": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-t630.ps1"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
   }
 }

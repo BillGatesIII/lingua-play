@@ -1,0 +1,546 @@
+import * as THREE from 'three';
+import { landingPage } from '../pages/landing';
+import type { Page } from '../pages/types';
+import { ISLAND_MOODS, loadProfile, updateProfile } from '../shared/profile';
+import { playSfx } from '../shared/sfx';
+import { loadProgress } from '../shared/storage';
+import { speakEnglish } from '../shared/voice';
+import { h } from '../ui/dom';
+import { CameraController } from './engine/cameraController';
+import { InputController, type Interactable } from './engine/inputController';
+import { applyIslandMood, createFireflies, createWorldLights } from './engine/moods';
+import { isWebGLAvailable, SceneManager } from './engine/sceneManager';
+import { buildIslandTerrain, CollisionWorld, getTerrainHeight, LANDMARK_PADS, type LandmarkId } from './engine/terrain';
+import { toonMat } from './engine/toonMaterials';
+import { AvatarRig } from './entities/avatarMesh';
+import { LivingIsland } from './entities/livingIsland';
+import { ParrotBuddy } from './entities/parrotBuddy';
+import { TreehouseBase } from './entities/treehouse';
+import { ColorsStation3D } from './games/colors3d';
+import { CompassStation3D } from './games/compass3d';
+import { DetectiveStation3D } from './games/detective3d';
+import { GardenStation3D } from './games/garden3d';
+import { MarketStation3D } from './games/market3d';
+import { RecipeStation3D } from './games/recipe3d';
+import type { WorldGameStation } from './games/stationBase';
+import { TrainStation3D } from './games/station3d';
+import { WordsStation3D } from './games/words3d';
+import { QuestDirector } from './quests/questDirector';
+import { createAlbumModal } from './ui/albumModal';
+import { createAvatarDrawer } from './ui/avatarModal';
+import { createMapModal } from './ui/mapModal';
+import { WorldHud } from './ui/worldHud';
+
+const WALK_SPEED = 8.4;
+const JUMP_VELOCITY = 8.5;
+const GRAVITY = 22.0;
+
+export const worldPage: Page = (ctx) => {
+  // Safe automatic fallback when WebGL is unavailable (e.g. older devices or jsdom tests)
+  if (!isWebGLAvailable()) {
+    return landingPage(ctx);
+  }
+
+  const stage = h('div', { class: 'world-stage' });
+  const stationHudRoot = h('div', { class: 'world-station-hud', hidden: true });
+  const modalRoot = h('div', { class: 'world-modal-root' });
+  ctx.root.append(stage, stationHudRoot, modalRoot);
+
+  const sceneMgr = new SceneManager(stage);
+  const { scene, camera } = sceneMgr;
+
+  const lights = createWorldLights(scene);
+  const fireflies = createFireflies(scene, 72);
+  const collisions = new CollisionWorld();
+  const terrain = buildIslandTerrain(collisions, lights);
+  scene.add(terrain.group);
+
+  let profile = loadProfile();
+  applyIslandMood(scene, lights, profile.mood, fireflies);
+
+  // Treehouse Home Base, Wardrobe Mirror & Cozy Hammock
+  const treehouse = new TreehouseBase(collisions);
+  treehouse.syncTrophies(loadProgress());
+  scene.add(treehouse.group);
+
+  // Living Island (steam train, roaming villagers, butterflies, clouds, bobbing boats)
+  const living = new LivingIsland();
+  scene.add(living.group);
+
+  // All 8 Full 3D Game Stations placed permanently across the island
+  const stations: WorldGameStation[] = [
+    new MarketStation3D(collisions),
+    new CompassStation3D(collisions),
+    new ColorsStation3D(collisions),
+    new RecipeStation3D(collisions),
+    new TrainStation3D(collisions),
+    new DetectiveStation3D(collisions),
+    new WordsStation3D(collisions),
+    new GardenStation3D(collisions),
+  ];
+  for (const st of stations) scene.add(st.group);
+
+  // Player Hero Avatar & Parrot Buddy
+  const avatar = new AvatarRig(profile.avatar, profile.equipped);
+  const playerPos = new THREE.Vector3(0, getTerrainHeight(0, 6), 6);
+  let playerVelY = 0;
+  let playerYaw = 0;
+  let isGrounded = true;
+  let isCarrying = false;
+  let celebrateTimer = 0;
+  avatar.root.position.copy(playerPos);
+  scene.add(avatar.root);
+
+  const parrot = new ParrotBuddy(profile.avatar.parrotScheme);
+  parrot.group.position.set(playerPos.x + 1.2, playerPos.y + 2.6, playerPos.z);
+  scene.add(parrot.group);
+
+  // Ground click-to-walk target ring
+  const walkRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.85, 20),
+    toonMat(0xffd23f, { emissive: 0xffd23f, emissiveIntensity: 0.45, side: THREE.DoubleSide }),
+  );
+  walkRing.rotation.x = -Math.PI / 2;
+  walkRing.visible = false;
+  scene.add(walkRing);
+
+  const camCtrl = new CameraController(camera);
+  camCtrl.snapToTarget(playerPos);
+
+  let walkTarget: THREE.Vector3 | null = null;
+  let pendingInteract: Interactable | null = null;
+  let activeStation: WorldGameStation | null = null;
+  let modalOpen: 'none' | 'avatar' | 'map' | 'album' = 'none';
+  let nearestInteract: Interactable | null = null;
+
+  const hud = new WorldHud(
+    {
+      onOpenMap: () => openMap(),
+      onOpenAvatar: () => openAvatarDrawer(),
+      onOpenAlbum: () => openAlbum(),
+      onCycleMood: () => {
+        const curIdx = ISLAND_MOODS.indexOf(profile.mood);
+        const nextMood = ISLAND_MOODS[(curIdx + 1) % ISLAND_MOODS.length];
+        profile = updateProfile((p) => { p.mood = nextMood; });
+        applyIslandMood(scene, lights, nextMood, fireflies);
+        hud.setMood(nextMood);
+      },
+      onGuideQuest: () => {
+        const q = questDirector.getActiveQuest();
+        if (!q) return;
+        parrot.guideToward(questDirector.getGuideTarget());
+        speakEnglish(q.prompt.en, { mode: 'click' });
+        hud.showToast(`⭐ ${q.prompt.es}`);
+      },
+      onJump: () => triggerJump(),
+      onWhistle: () => {
+        playSfx('surprise');
+        living.dispatchTrain();
+        speakEnglish('All aboard! Choo-choo!', { mode: 'click' });
+        hud.showToast('🚂 ¡Chú-chú! El tren saluda.');
+      },
+      onInteractPrompt: () => {
+        if (nearestInteract && !activeStation && modalOpen === 'none') {
+          nearestInteract.onInteract();
+        }
+      },
+    },
+    profile.mood,
+  );
+  hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
+  stage.append(hud.root);
+
+  const closeModal = () => {
+    modalOpen = 'none';
+    modalRoot.replaceChildren();
+    if (!activeStation) {
+      hud.root.hidden = false;
+      camCtrl.clearFocusTarget();
+    }
+  };
+
+  const openAvatarDrawer = () => {
+    if (activeStation) return;
+    modalOpen = 'avatar';
+    hud.root.hidden = true;
+    walkTarget = null;
+    pendingInteract = null;
+    walkRing.visible = false;
+    // Gently frame the player in front of camera for instant 3D preview
+    const frontDir = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
+    const camPos = playerPos.clone().addScaledVector(frontDir, 5.4).add(new THREE.Vector3(1.1, 2.0, 0));
+    const lookAt = playerPos.clone().add(new THREE.Vector3(0.55, 1.35, 0));
+    camCtrl.setFocusTarget(camPos, lookAt);
+
+    modalRoot.replaceChildren(createAvatarDrawer({
+      onChange: (next) => {
+        profile = next;
+        avatar.applyAppearance(next.avatar, next.equipped);
+        parrot.setScheme(next.avatar.parrotScheme);
+        hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
+      },
+      onSpin: (delta) => {
+        playerYaw += delta;
+        avatar.root.rotation.y = playerYaw;
+        const dir = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
+        const cp = playerPos.clone().addScaledVector(dir, 5.4).add(new THREE.Vector3(1.1, 2.0, 0));
+        camCtrl.setFocusTarget(cp, playerPos.clone().add(new THREE.Vector3(0.55, 1.35, 0)));
+      },
+      onClose: () => closeModal(),
+    }));
+  };
+
+  const teleportToPad = (id: LandmarkId) => {
+    closeModal();
+    if (activeStation) exitActiveStation();
+    const pad = LANDMARK_PADS[id];
+    const tx = pad.x;
+    const tz = id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden'
+      ? pad.z + 5.2
+      : pad.z;
+    playerPos.set(tx, getTerrainHeight(tx, tz), tz);
+    walkTarget = null;
+    pendingInteract = null;
+    walkRing.visible = false;
+    avatar.root.position.copy(playerPos);
+    camCtrl.snapToTarget(playerPos);
+    playSfx('pop');
+  };
+
+  const openMap = () => {
+    if (activeStation) return;
+    modalOpen = 'map';
+    modalRoot.replaceChildren(createMapModal({
+      playerX: playerPos.x,
+      playerZ: playerPos.z,
+      activeQuest: questDirector.getActiveQuest(),
+      onWalkTo: (id) => {
+        closeModal();
+        const pad = LANDMARK_PADS[id];
+        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + 4), pad.z + 4);
+        walkTarget = pt;
+        walkRing.position.set(pt.x, pt.y + 0.14, pt.z);
+        walkRing.visible = true;
+        parrot.guideToward(pt);
+      },
+      onTeleportTo: (id) => teleportToPad(id),
+      onClose: () => closeModal(),
+    }));
+  };
+
+  const openAlbum = () => {
+    modalOpen = 'album';
+    modalRoot.replaceChildren(createAlbumModal({
+      onCodeLoaded: () => {
+        profile = loadProfile();
+        avatar.applyAppearance(profile.avatar, profile.equipped);
+        parrot.setScheme(profile.avatar.parrotScheme);
+        applyIslandMood(scene, lights, profile.mood, fireflies);
+        hud.setMood(profile.mood);
+        hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
+        treehouse.syncTrophies(loadProgress());
+      },
+      onClose: () => closeModal(),
+    }));
+  };
+
+  const enterStation = (station: WorldGameStation) => {
+    if (activeStation) return;
+    closeModal();
+    activeStation = station;
+    walkTarget = null;
+    pendingInteract = null;
+    walkRing.visible = false;
+    hud.root.hidden = true;
+    stationHudRoot.hidden = false;
+    avatar.root.visible = false;
+    parrot.group.visible = false;
+    if (station.id === 'compass') terrain.foamMesh.visible = false;
+    camCtrl.setFocusTarget(station.cameraPos, station.cameraLookAt);
+
+    station.enter({
+      hudRoot: stationHudRoot,
+      exitStation: () => exitActiveStation(),
+      onProgressUpdated: (progress, newGear) => {
+        treehouse.syncTrophies(progress);
+        if (newGear.length > 0) {
+          celebrateTimer = 1.4;
+          hud.showGearUnlocked(newGear);
+          profile = loadProfile();
+          speakEnglish(`New gear unlocked! ${newGear[0].name.en}`, { mode: 'event' });
+        }
+      },
+      onTrainPark: () => living.parkTrainAtStation(),
+      onTrainDispatch: () => living.dispatchTrain(),
+      onTrainResume: () => living.resumeLoop(),
+    });
+  };
+
+  const exitActiveStation = () => {
+    if (!activeStation) return;
+    activeStation.exit();
+    activeStation = null;
+    stationHudRoot.hidden = true;
+    stationHudRoot.replaceChildren();
+    avatar.root.visible = true;
+    parrot.group.visible = true;
+    terrain.foamMesh.visible = true;
+    hud.root.hidden = false;
+    camCtrl.clearFocusTarget();
+    hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
+  };
+
+  const triggerJump = () => {
+    if (!isGrounded || activeStation || modalOpen !== 'none') return;
+    playerVelY = JUMP_VELOCITY;
+    isGrounded = false;
+    playSfx('step');
+  };
+
+  // Dynamic Open-World Quest Engine
+  const questDirector = new QuestDirector(living.villagers, {
+    onQuestChanged: (q) => hud.setQuest(q),
+    onQuestCompleted: (msg, newGear, progress) => {
+      treehouse.syncTrophies(progress);
+      celebrateTimer = 1.5;
+      if (newGear.length > 0) {
+        profile = loadProfile();
+        hud.showGearUnlocked(newGear);
+      } else {
+        hud.showToast(msg);
+      }
+    },
+    onCarryChanged: (carrying) => { isCarrying = carrying; },
+  });
+  scene.add(questDirector.group);
+
+  // Build full list of static + roaming interactables
+  const buildStaticInteractables = (): Interactable[] => {
+    const items: Interactable[] = [
+      ...stations.map((st) => ({
+        id: `st-${st.id}`,
+        label: `${st.emoji} ${st.title}`,
+        object: st.group,
+        radius: st.interactRadius,
+        getPosition: () => st.position.clone(),
+        onInteract: () => enterStation(st),
+      })),
+      {
+        id: 'wardrobe-mirror',
+        label: '🪞 Cambiar personaje y equipo',
+        object: treehouse.mirrorObject,
+        radius: 3.6,
+        getPosition: () => treehouse.mirrorStandPos.clone(),
+        onInteract: () => openAvatarDrawer(),
+      },
+      {
+        id: 'hammock-break',
+        label: '🌳 Hamaca de descanso',
+        object: treehouse.hammockObject,
+        radius: 3.6,
+        getPosition: () => new THREE.Vector3(LANDMARK_PADS.treehouse.x + 3.6, LANDMARK_PADS.treehouse.height, LANDMARK_PADS.treehouse.z + 2.2),
+        onInteract: () => {
+          playSfx('surprise');
+          speakEnglish('Time to stretch and drink some water!', { mode: 'click' });
+          hud.showToast('🌳 ¡Buen descanso! Estira los brazos y bebe agua.');
+        },
+      },
+      {
+        id: 'parrot-buddy',
+        label: '🦜 Hablar con Loro',
+        object: parrot.group,
+        radius: 4.5,
+        getPosition: () => parrot.group.position.clone(),
+        onInteract: () => {
+          playSfx('surprise');
+          const q = questDirector.getActiveQuest();
+          if (q) {
+            parrot.guideToward(questDirector.getGuideTarget());
+            speakEnglish(q.prompt.en, { mode: 'click' });
+            hud.showToast(`🦜 ${q.prompt.es}`);
+          } else {
+            speakEnglish('Hello! Click anywhere to explore the island!', { mode: 'click' });
+          }
+        },
+      },
+      ...living.villagers.map((v) => ({
+        id: v.id,
+        label: `${v.emoji} ${v.name} (#${v.badge})`,
+        object: v.group,
+        radius: 3.6,
+        getPosition: () => v.group.position.clone(),
+        onInteract: () => {
+          if (!questDirector.handleVillagerInteract(v)) {
+            playSfx('pop');
+            speakEnglish(`Hello! I am ${v.name}!`, { mode: 'click' });
+            hud.showToast(`${v.emoji} ${v.name}: «¡Hola! ¡Qué bonito día en Isla Lingua!»`);
+          }
+        },
+      })),
+    ];
+    return items;
+  };
+  const staticInteractables = buildStaticInteractables();
+
+  const input = new InputController(sceneMgr.canvas, camera, terrain.groundMesh, {
+    onGroundClick: (pt) => {
+      walkTarget = pt.clone();
+      pendingInteract = null;
+      walkRing.position.set(pt.x, Math.max(pt.y, 0.35) + 0.14, pt.z);
+      walkRing.visible = true;
+    },
+    onInteractableClick: (item) => {
+      const targetPos = item.getPosition();
+      const d = Math.hypot(playerPos.x - targetPos.x, playerPos.z - targetPos.z);
+      if (d <= item.radius) {
+        item.onInteract();
+      } else {
+        walkTarget = targetPos;
+        pendingInteract = item;
+        walkRing.position.set(targetPos.x, Math.max(targetPos.y, 0.35) + 0.14, targetPos.z);
+        walkRing.visible = true;
+      }
+    },
+    onHoverChange: (label, cx, cy) => hud.setHoverTip(label, cx, cy),
+    onJump: () => triggerJump(),
+    onInteractKey: () => {
+      if (nearestInteract) nearestInteract.onInteract();
+    },
+    onToggleMap: () => (modalOpen === 'map' ? closeModal() : openMap()),
+    onEscape: () => {
+      if (modalOpen !== 'none') closeModal();
+      else if (activeStation) exitActiveStation();
+    },
+    onOrbitDelta: (dYaw) => camCtrl.rotateYaw(dYaw),
+    onZoomDelta: (dDist) => camCtrl.zoom(dDist),
+    onStationPointerClick: (ray) => activeStation?.onPointerClick?.(ray) ?? false,
+    onStationPointerMove: (ray) => activeStation?.onPointerMove?.(ray) ?? null,
+    onStationPointerDrag: (ray, phase) => activeStation?.onPointerDrag?.(ray, phase) ?? false,
+    isStationActive: () => activeStation !== null,
+    isModalOpen: () => modalOpen !== 'none',
+  });
+
+  const stationKeyHandler = (e: KeyboardEvent) => {
+    if (activeStation && modalOpen === 'none') {
+      activeStation.onKeyDown?.(e);
+    }
+  };
+  window.addEventListener('keydown', stationKeyHandler);
+
+  // Main 3D simulation loop
+  sceneMgr.start((dt, elapsed) => {
+    const allInteractables = [...staticInteractables, ...questDirector.getInteractables()];
+    input.setInteractables(allInteractables);
+
+    // Optional keyboard camera orbit
+    const orbit = input.getKeyboardOrbit();
+    if (orbit !== 0) camCtrl.rotateYaw(orbit * 1.9 * dt);
+
+    let moving = false;
+    if (!activeStation && modalOpen === 'none') {
+      const kb = input.getKeyboardMoveVector(camCtrl.yaw);
+      let vx = 0;
+      let vz = 0;
+
+      if (kb.x !== 0 || kb.z !== 0) {
+        walkTarget = null;
+        pendingInteract = null;
+        walkRing.visible = false;
+        vx = kb.x * WALK_SPEED;
+        vz = kb.z * WALK_SPEED;
+        moving = true;
+      } else if (walkTarget) {
+        const dx = walkTarget.x - playerPos.x;
+        const dz = walkTarget.z - playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        const stopRadius = pendingInteract ? Math.max(2.2, pendingInteract.radius * 0.72) : 0.45;
+        if (dist <= stopRadius) {
+          walkTarget = null;
+          walkRing.visible = false;
+          if (pendingInteract) {
+            const act = pendingInteract;
+            pendingInteract = null;
+            act.onInteract();
+          }
+        } else {
+          vx = (dx / dist) * WALK_SPEED;
+          vz = (dz / dist) * WALK_SPEED;
+          moving = true;
+        }
+      }
+
+      if (moving) {
+        const resolved = collisions.resolveMovement(playerPos.x + vx * dt, playerPos.z + vz * dt);
+        playerPos.x = resolved.x;
+        playerPos.z = resolved.z;
+        const desiredYaw = Math.atan2(vx, vz);
+        let diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        playerYaw += diff * Math.min(1, dt * 12);
+      }
+
+      // Gravity & jump (with gentler bee-wings flutter!)
+      const groundY = getTerrainHeight(playerPos.x, playerPos.z);
+      const effectiveGravity = playerVelY < 0 && avatar.hasFlair('flutterJump') ? GRAVITY * 0.45 : GRAVITY;
+      playerVelY -= effectiveGravity * dt;
+      playerPos.y += playerVelY * dt;
+      if (playerPos.y <= groundY) {
+        playerPos.y = groundY;
+        playerVelY = 0;
+        isGrounded = true;
+      }
+
+      // Find nearest interactable for contextual button prompt
+      let best: Interactable | null = null;
+      let bestDist = Infinity;
+      for (const it of allInteractables) {
+        if (it.id === 'parrot-buddy') continue;
+        const p = it.getPosition();
+        const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
+        if (d <= it.radius && d < bestDist) {
+          best = it;
+          bestDist = d;
+        }
+      }
+      nearestInteract = best;
+      hud.setInteractPrompt(best ? best.label : null);
+    } else {
+      nearestInteract = null;
+      hud.setInteractPrompt(null);
+    }
+
+    // Update animated rigs & world systems
+    avatar.root.position.copy(playerPos);
+    avatar.root.rotation.y = playerYaw;
+    if (celebrateTimer > 0) {
+      celebrateTimer -= dt;
+      avatar.update(dt, 'celebrate');
+    } else if (!isGrounded) {
+      avatar.update(dt, 'jump');
+    } else if (moving) {
+      avatar.update(dt, isCarrying ? 'carry' : 'walk', 1);
+    } else {
+      avatar.update(dt, 'idle');
+    }
+
+    if (walkRing.visible) {
+      walkRing.scale.setScalar(1 + Math.sin(elapsed * 7) * 0.14);
+    }
+
+    terrain.update(elapsed);
+    fireflies.update(elapsed, profile.mood === 'evening');
+    treehouse.update(elapsed);
+    living.update(dt, elapsed, playerPos);
+    parrot.update(dt, elapsed, playerPos, playerYaw, moving);
+    questDirector.update(dt, elapsed);
+    for (const st of stations) st.update(dt, elapsed);
+    camCtrl.update(dt, playerPos);
+  });
+
+  return () => {
+    window.removeEventListener('keydown', stationKeyHandler);
+    input.dispose();
+    hud.dispose();
+    if (activeStation) activeStation.exit();
+    sceneMgr.dispose();
+  };
+};
