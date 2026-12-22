@@ -1,18 +1,6 @@
 import * as THREE from 'three';
 import { disposeObjectTree } from './toonMaterials';
-
-/** Safely checks whether WebGL is available in this environment (false in jsdom or restricted browsers). */
-export function isWebGLAvailable(): boolean {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    if (typeof canvas.getContext !== 'function') return false;
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
-}
+export { isWebGLAvailable } from './webgl';
 
 export class SceneManager {
   readonly container: HTMLElement;
@@ -39,15 +27,20 @@ export class SceneManager {
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.3, 320);
     this.camera.position.set(0, 14, 22);
 
+    const isLowEnd = typeof navigator !== 'undefined'
+      && navigator.hardwareConcurrency > 0
+      && navigator.hardwareConcurrency <= 4;
+    const maxDpr = isLowEnd ? 1 : 1.5;
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
+      antialias: !isLowEnd,
+      powerPreference: 'default',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height, false);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = !isLowEnd;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
@@ -109,6 +102,7 @@ export class SceneManager {
     document.removeEventListener('visibilitychange', this.handleVisibility);
     disposeObjectTree(this.scene);
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove();
   }
 }

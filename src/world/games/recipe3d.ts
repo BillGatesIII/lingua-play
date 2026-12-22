@@ -3,6 +3,7 @@ import {
   checkRecipe,
   CHEFS,
   dishComplimentEs,
+  DISHES,
   generateRecipe,
   jugReadoutEs,
   quartersBadge,
@@ -10,11 +11,12 @@ import {
   RECIPES_PER_ROUND,
   SCOOPS,
   VERBS,
+  type Dish,
   type Recipe,
   type VerbId,
 } from '../../games/recipe/logic';
 import { diagnoseRecipeMistake } from '../../shared/coach';
-import { mulberry32, pick } from '../../shared/rng';
+import { mulberry32, pick, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
@@ -23,7 +25,10 @@ import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createCanvasBadgeTexture, createSignSprite, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -39,10 +44,11 @@ export class RecipeStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 211) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x2113));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
+  private roundDishes: Dish[] = [];
   private recipe: Recipe = generateRecipe(this.rng, 0);
   private chef: (typeof CHEFS)[number] = CHEFS[0];
   private chosenIds = new Set<string>();
@@ -134,6 +140,7 @@ export class RecipeStation3D implements WorldGameStation {
     this.index = 0;
     this.done = false;
     this.earned = [];
+    this.roundDishes = shuffle(this.rng, DISHES).slice(0, RECIPES_PER_ROUND);
     this.startRecipe();
   }
 
@@ -143,7 +150,7 @@ export class RecipeStation3D implements WorldGameStation {
   }
 
   private startRecipe(): void {
-    this.recipe = generateRecipe(this.rng, this.index);
+    this.recipe = generateRecipe(this.rng, this.index, this.roundDishes[this.index]);
     this.chef = pick(this.rng, CHEFS);
     this.chosenIds.clear();
     this.quarters = 0;
@@ -156,7 +163,7 @@ export class RecipeStation3D implements WorldGameStation {
   }
 
   private rebuildPantry(): void {
-    while (this.pantryGroup.children.length > 0) this.pantryGroup.remove(this.pantryGroup.children[0]);
+    clearGroup(this.pantryGroup);
     this.pantryMeshes.clear();
 
     this.recipe.pantry.forEach((ing, idx) => {
@@ -252,6 +259,7 @@ export class RecipeStation3D implements WorldGameStation {
             this.index = 0;
             this.done = false;
             this.earned = [];
+            this.roundDishes = shuffle(this.rng, DISHES).slice(0, RECIPES_PER_ROUND);
             this.startRecipe();
           },
           onBreakChange: () => this.renderHud(),
@@ -290,19 +298,17 @@ export class RecipeStation3D implements WorldGameStation {
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     const hits = raycaster.intersectObjects([...this.pantryMeshes.values()], true);
     if (hits.length === 0) return null;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.ingId) cur = cur.parent;
-    const ing = this.recipe.pantry.find((i) => i.id === cur?.userData.ingId);
+    const ingId = pickUserData<string>(hits[0].object, 'ingId');
+    const ing = this.recipe.pantry.find((i) => i.id === ingId);
     return ing ? `${ing.emoji} ${ing.name.es}` : null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     const hits = raycaster.intersectObjects([...this.pantryMeshes.values()], true);
     if (hits.length === 0) return false;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.ingId) cur = cur.parent;
-    if (!cur?.userData.ingId) return false;
-    this.toggleIngredient(String(cur.userData.ingId));
+    const ingId = pickUserData<string>(hits[0].object, 'ingId');
+    if (!ingId) return false;
+    this.toggleIngredient(ingId);
     return true;
   }
 

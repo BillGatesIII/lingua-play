@@ -6,7 +6,7 @@ export interface Interactable {
   englishLabel?: string;
   object: THREE.Object3D;
   radius: number;
-  getPosition(): THREE.Vector3;
+  getPosition(out?: THREE.Vector3): THREE.Vector3;
   onInteract(): void;
 }
 
@@ -39,6 +39,8 @@ export class InputController {
 
   private keys = new Set<string>();
   private rightDragging = false;
+  private rightPointerId: number | null = null;
+  private activePointerId: number | null = null;
   private stationDragging = false;
   private downX = 0;
   private downY = 0;
@@ -127,9 +129,11 @@ export class InputController {
 
     if (e.button === 2) {
       this.rightDragging = true;
+      this.rightPointerId = e.pointerId;
       return;
     }
 
+    this.activePointerId = e.pointerId;
     if (this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
       this.updateRay(e.clientX, e.clientY);
       if (this.callbacks.onStationPointerDrag(this.raycaster, 'start')) {
@@ -185,10 +189,15 @@ export class InputController {
   };
 
   private onPointerUp = (e: PointerEvent): void => {
-    if (e.button === 2) {
+    if (e.button === 2 || (this.rightDragging && e.pointerId === this.rightPointerId)) {
       this.rightDragging = false;
+      this.rightPointerId = null;
       return;
     }
+    if (this.activePointerId === null || e.pointerId !== this.activePointerId) {
+      return;
+    }
+    this.activePointerId = null;
     if (this.stationDragging) {
       this.stationDragging = false;
       this.updateRay(e.clientX, e.clientY);
@@ -234,8 +243,8 @@ export class InputController {
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('button,a,input,textarea,select,[contenteditable]') && e.code !== 'Escape') return;
 
     if (e.code === 'Escape') {
       this.callbacks.onEscape();
@@ -262,16 +271,36 @@ export class InputController {
     this.keys.delete(e.code);
   };
 
+  private onPointerCancel = (e: PointerEvent): void => {
+    if (this.activePointerId !== null && e.pointerId === this.activePointerId) {
+      this.activePointerId = null;
+      if (this.stationDragging) {
+        this.stationDragging = false;
+        this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+      }
+    }
+    if (this.rightPointerId !== null && e.pointerId === this.rightPointerId) {
+      this.rightDragging = false;
+      this.rightPointerId = null;
+    }
+  };
+
   private onBlur = (): void => {
     this.keys.clear();
     this.rightDragging = false;
-    this.stationDragging = false;
+    this.rightPointerId = null;
+    this.activePointerId = null;
+    if (this.stationDragging) {
+      this.stationDragging = false;
+      this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+    }
   };
 
   private bind(): void {
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
     this.canvas.addEventListener('pointerleave', this.onPointerLeave);
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
@@ -284,6 +313,7 @@ export class InputController {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
     this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     this.canvas.removeEventListener('wheel', this.onWheel);

@@ -8,6 +8,37 @@ import { loadProgress, updateProgress, type Progress } from '../../shared/storag
 import { Button } from '../../ui/components';
 import { h, type Child } from '../../ui/dom';
 import { CharacterBubble, EndCard, StatusBanner, StepDots } from '../../ui/gameShell';
+import { disposeObjectTree } from '../engine/toonMaterials';
+
+/** Removes all children from `group` and disposes their non-shared GPU resources. */
+export function clearGroup(group: THREE.Object3D): void {
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    disposeObjectTree(child);
+  }
+}
+
+/** Walks up `obj.parent` looking for `userData[key]`. */
+export function pickUserData<T = unknown>(obj: THREE.Object3D | null | undefined, key: string): T | undefined {
+  let cur: THREE.Object3D | null | undefined = obj;
+  while (cur) {
+    if (cur.userData[key] !== undefined) return cur.userData[key] as T;
+    cur = cur.parent;
+  }
+  return undefined;
+}
+
+/** Marks a reusable geometry or material so `disposeObjectTree` skips disposing it. */
+export function markShared<T extends THREE.BufferGeometry | THREE.Material>(resource: T): T {
+  resource.userData.shared = true;
+  return resource;
+}
+
+/** Full 32-bit seed matching the 2D games' RNG seeding pattern. */
+export function makeStationSeed(salt: number): number {
+  return (Date.now() ^ salt) >>> 0;
+}
 
 export interface StationContext {
   hudRoot: HTMLElement;

@@ -24,6 +24,8 @@ import { addInkOutline, createBlobShadow, createSignSprite, INK_COLOR, toonMat }
 import {
   awardStationReward,
   finishStationRound,
+  makeStationSeed,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -39,7 +41,7 @@ export class ColorsStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 131) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x1319));
   private ctx: StationContext | null = null;
   private active = false;
   private targets: ColorId[] = [];
@@ -188,9 +190,22 @@ export class ColorsStation3D implements WorldGameStation {
     const mixed = mix(this.bowl);
     const hex = mixed ? COLORS[mixed].hex : '#e2e8f0';
     this.liquidMat.color.set(hex);
-    this.chameleonMat.color.set(hex);
     speakEnglish(COLORS[pot].name.en, { mode: 'click' });
+    this.message = null;
+    this.renderHud();
+  }
 
+  private paint(): void {
+    if (this.done || !this.ctx) return;
+    const mixed = mix(this.bowl);
+    if (!mixed) {
+      playSfx('oops');
+      this.message = 'Primero elige al menos un bote de pintura.';
+      this.renderHud();
+      return;
+    }
+    const hex = COLORS[mixed].hex;
+    this.chameleonMat.color.set(hex);
     const target = this.targets[this.index];
     if (mixed === target) {
       playSfx('levelUp');
@@ -209,16 +224,13 @@ export class ColorsStation3D implements WorldGameStation {
         this.startChameleon();
         this.message = `🎨 ¡Perfecto! ${COLORS[target].name.es} listo.`;
       }
-    } else if (mixed) {
+    } else {
       this.mistakes += 1;
+      playSfx('oops');
       const fb = mixFeedback(mixed, this.rng);
       const advice = diagnoseColorMistake(target, this.bowl);
       this.message = fb.es;
-      if (this.mistakes >= 2) {
-        speakEnglish(advice.hint, { mode: 'event', role: 'event' });
-      }
-    } else {
-      this.message = null;
+      speakEnglish(this.mistakes >= 2 ? advice.hint : fb.en, { mode: 'event', role: 'event' });
     }
     this.renderHud();
   }
@@ -280,6 +292,7 @@ export class ColorsStation3D implements WorldGameStation {
       actions: [
         ...POTS.map((p) => Button(`${COLORS[p].emoji} ${COLORS[p].name.es}`, { variant: 'ghost', onClick: () => this.tapPot(p) })),
         Button('🫧 Vaciar', { variant: 'ghost', onClick: () => this.clearBowl() }),
+        Button('🎨 Pintar', { variant: 'primary', large: true, disabled: this.bowl.length === 0, onClick: () => this.paint() }),
       ],
       onExit: () => ctx.exitStation(),
     });
@@ -288,18 +301,14 @@ export class ColorsStation3D implements WorldGameStation {
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     const hits = raycaster.intersectObjects([...this.potGroups.values()], true);
     if (hits.length === 0) return null;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.potId) cur = cur.parent;
-    const pot = cur?.userData.potId as PotId | undefined;
+    const pot = pickUserData<PotId>(hits[0].object, 'potId');
     return pot ? `${COLORS[pot].emoji} ${COLORS[pot].name.es}` : null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     const hits = raycaster.intersectObjects([...this.potGroups.values()], true);
     if (hits.length === 0) return false;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.potId) cur = cur.parent;
-    const pot = cur?.userData.potId as PotId | undefined;
+    const pot = pickUserData<PotId>(hits[0].object, 'potId');
     if (!pot) return false;
     this.tapPot(pot);
     return true;

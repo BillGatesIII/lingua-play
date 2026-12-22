@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { landingPage } from '../pages/landing';
 import type { Page } from '../pages/types';
 import { ISLAND_MOODS, loadProfile, updateProfile } from '../shared/profile';
-import { playSfx } from '../shared/sfx';
+import { playSfx, cancelPendingSfx } from '../shared/sfx';
 import { loadProgress } from '../shared/storage';
-import { speakEnglish } from '../shared/voice';
+import { speakEnglish, stopSpeech } from '../shared/voice';
 import { h } from '../ui/dom';
 import { CameraController } from './engine/cameraController';
 import { InputController, type Interactable } from './engine/inputController';
@@ -36,8 +36,10 @@ const JUMP_VELOCITY = 8.5;
 const GRAVITY = 22.0;
 
 export const worldPage: Page = (ctx) => {
-  // Safe automatic fallback when WebGL is unavailable (e.g. older devices or jsdom tests)
+  // Safe automatic fallback when WebGL2 is unavailable (e.g. older devices or jsdom tests)
+  const appEl = document.getElementById('app');
   if (!isWebGLAvailable()) {
+    appEl?.classList.remove('app--world');
     return landingPage(ctx);
   }
 
@@ -46,8 +48,23 @@ export const worldPage: Page = (ctx) => {
   const modalRoot = h('div', { class: 'world-modal-root' });
   ctx.root.append(stage, stationHudRoot, modalRoot);
 
-  const sceneMgr = new SceneManager(stage);
+  let sceneMgr: SceneManager;
+  try {
+    sceneMgr = new SceneManager(stage);
+  } catch {
+    ctx.root.replaceChildren();
+    appEl?.classList.remove('app--world');
+    return landingPage(ctx);
+  }
+  appEl?.classList.add('app--world');
   const { scene, camera } = sceneMgr;
+
+  const motionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let reducedMotion = motionQuery?.matches ?? false;
+  const onMotionChange = (e: MediaQueryListEvent) => { reducedMotion = e.matches; };
+  motionQuery?.addEventListener?.('change', onMotionChange);
 
   const lights = createWorldLights(scene);
   const fireflies = createFireflies(scene, 72);
@@ -150,18 +167,53 @@ export const worldPage: Page = (ctx) => {
   hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
   stage.append(hud.root);
 
+  let lastFocusedBeforeModal: HTMLElement | null = null;
+  const getFocusableInModal = (): HTMLElement[] =>
+    Array.from(
+      modalRoot.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+  const setBackgroundInert = (inert: boolean) => {
+    (stage as HTMLElement & { inert?: boolean }).inert = inert;
+    (stationHudRoot as HTMLElement & { inert?: boolean }).inert = inert;
+  };
+
+  const focusModalStart = () => {
+    const list = getFocusableInModal();
+    if (list.length > 0) list[0].focus();
+    else modalRoot.querySelector<HTMLElement>('[role="dialog"]')?.focus?.();
+  };
+
+  const openModalContent = (nextModal: 'avatar' | 'map' | 'album', el: HTMLElement) => {
+    if (modalOpen === 'none') {
+      lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    modalOpen = nextModal;
+    setBackgroundInert(true);
+    modalRoot.replaceChildren(el);
+    focusModalStart();
+  };
+
   const closeModal = () => {
+    if (modalOpen === 'none' && modalRoot.childNodes.length === 0) return;
     modalOpen = 'none';
     modalRoot.replaceChildren();
+    setBackgroundInert(false);
     if (!activeStation) {
       hud.root.hidden = false;
       camCtrl.clearFocusTarget();
+    }
+    const toRestore = lastFocusedBeforeModal;
+    lastFocusedBeforeModal = null;
+    if (toRestore && toRestore.isConnected) {
+      toRestore.focus();
     }
   };
 
   const openAvatarDrawer = () => {
     if (activeStation) return;
-    modalOpen = 'avatar';
     hud.root.hidden = true;
     walkTarget = null;
     pendingInteract = null;
@@ -172,7 +224,7 @@ export const worldPage: Page = (ctx) => {
     const lookAt = playerPos.clone().add(new THREE.Vector3(0.55, 1.35, 0));
     camCtrl.setFocusTarget(camPos, lookAt);
 
-    modalRoot.replaceChildren(createAvatarDrawer({
+    openModalContent('avatar', createAvatarDrawer({
       onChange: (next) => {
         profile = next;
         avatar.applyAppearance(next.avatar, next.equipped);
@@ -209,8 +261,7 @@ export const worldPage: Page = (ctx) => {
 
   const openMap = () => {
     if (activeStation) return;
-    modalOpen = 'map';
-    modalRoot.replaceChildren(createMapModal({
+    openModalContent('map', createMapModal({
       playerX: playerPos.x,
       playerZ: playerPos.z,
       activeQuest: questDirector.getActiveQuest(),
@@ -229,8 +280,7 @@ export const worldPage: Page = (ctx) => {
   };
 
   const openAlbum = () => {
-    modalOpen = 'album';
-    modalRoot.replaceChildren(createAlbumModal({
+    openModalContent('album', createAlbumModal({
       onCodeLoaded: () => {
         profile = loadProfile();
         avatar.applyAppearance(profile.avatar, profile.equipped);
@@ -279,6 +329,8 @@ export const worldPage: Page = (ctx) => {
   const exitActiveStation = () => {
     if (!activeStation) return;
     activeStation.exit();
+    stopSpeech();
+    cancelPendingSfx();
     activeStation = null;
     stationHudRoot.hidden = true;
     stationHudRoot.replaceChildren();
@@ -311,8 +363,15 @@ export const worldPage: Page = (ctx) => {
       }
     },
     onCarryChanged: (carrying) => { isCarrying = carrying; },
+    onPropsCleared: () => { pendingInteract = null; },
   });
   scene.add(questDirector.group);
+
+  const hammockPos = new THREE.Vector3(
+    LANDMARK_PADS.treehouse.x + 3.6,
+    LANDMARK_PADS.treehouse.height,
+    LANDMARK_PADS.treehouse.z + 2.2,
+  );
 
   // Build full list of static + roaming interactables
   const buildStaticInteractables = (): Interactable[] => {
@@ -322,7 +381,7 @@ export const worldPage: Page = (ctx) => {
         label: `${st.emoji} ${st.title}`,
         object: st.group,
         radius: st.interactRadius,
-        getPosition: () => st.position.clone(),
+        getPosition: (out?: THREE.Vector3) => (out ? out.copy(st.position) : st.position.clone()),
         onInteract: () => enterStation(st),
       })),
       {
@@ -330,7 +389,7 @@ export const worldPage: Page = (ctx) => {
         label: '🪞 Cambiar personaje y equipo',
         object: treehouse.mirrorObject,
         radius: 3.6,
-        getPosition: () => treehouse.mirrorStandPos.clone(),
+        getPosition: (out?: THREE.Vector3) => (out ? out.copy(treehouse.mirrorStandPos) : treehouse.mirrorStandPos.clone()),
         onInteract: () => openAvatarDrawer(),
       },
       {
@@ -338,7 +397,7 @@ export const worldPage: Page = (ctx) => {
         label: '🌳 Hamaca de descanso',
         object: treehouse.hammockObject,
         radius: 3.6,
-        getPosition: () => new THREE.Vector3(LANDMARK_PADS.treehouse.x + 3.6, LANDMARK_PADS.treehouse.height, LANDMARK_PADS.treehouse.z + 2.2),
+        getPosition: (out?: THREE.Vector3) => (out ? out.copy(hammockPos) : hammockPos.clone()),
         onInteract: () => {
           playSfx('surprise');
           speakEnglish('Time to stretch and drink some water!', { mode: 'click' });
@@ -350,7 +409,7 @@ export const worldPage: Page = (ctx) => {
         label: '🦜 Hablar con Loro',
         object: parrot.group,
         radius: 4.5,
-        getPosition: () => parrot.group.position.clone(),
+        getPosition: (out?: THREE.Vector3) => (out ? out.copy(parrot.group.position) : parrot.group.position.clone()),
         onInteract: () => {
           playSfx('surprise');
           const q = questDirector.getActiveQuest();
@@ -368,7 +427,7 @@ export const worldPage: Page = (ctx) => {
         label: `${v.emoji} ${v.name} (#${v.badge})`,
         object: v.group,
         radius: 3.6,
-        getPosition: () => v.group.position.clone(),
+        getPosition: (out?: THREE.Vector3) => (out ? out.copy(v.group.position) : v.group.position.clone()),
         onInteract: () => {
           if (!questDirector.handleVillagerInteract(v)) {
             playSfx('pop');
@@ -406,7 +465,10 @@ export const worldPage: Page = (ctx) => {
     onInteractKey: () => {
       if (nearestInteract) nearestInteract.onInteract();
     },
-    onToggleMap: () => (modalOpen === 'map' ? closeModal() : openMap()),
+    onToggleMap: () => {
+      if (modalOpen === 'map') closeModal();
+      else if (modalOpen === 'none') openMap();
+    },
     onEscape: () => {
       if (modalOpen !== 'none') closeModal();
       else if (activeStation) exitActiveStation();
@@ -420,16 +482,43 @@ export const worldPage: Page = (ctx) => {
     isModalOpen: () => modalOpen !== 'none',
   });
 
-  const stationKeyHandler = (e: KeyboardEvent) => {
-    if (activeStation && modalOpen === 'none') {
-      activeStation.onKeyDown?.(e);
+  const modalFocusTrap = (e: KeyboardEvent) => {
+    if (modalOpen === 'none' || e.key !== 'Tab') return;
+    const focusable = getFocusableInModal();
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !modalRoot.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !modalRoot.contains(active))) {
+      e.preventDefault();
+      first.focus();
     }
   };
+
+  const stationKeyHandler = (e: KeyboardEvent) => {
+    if (!activeStation || modalOpen !== 'none') return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (activeStation.onKeyDown?.(e)) {
+      e.preventDefault();
+    }
+  };
+  window.addEventListener('keydown', modalFocusTrap);
   window.addEventListener('keydown', stationKeyHandler);
+
+  // Reusable per-frame scratch buffers to avoid allocations in render loop
+  const allInteractables: Interactable[] = [];
+  const tmpInteractPos = new THREE.Vector3();
 
   // Main 3D simulation loop
   sceneMgr.start((dt, elapsed) => {
-    const allInteractables = [...staticInteractables, ...questDirector.getInteractables()];
+    allInteractables.length = 0;
+    for (const it of staticInteractables) allInteractables.push(it);
+    for (const it of questDirector.getInteractables()) allInteractables.push(it);
     input.setInteractables(allInteractables);
 
     // Optional keyboard camera orbit
@@ -494,7 +583,7 @@ export const worldPage: Page = (ctx) => {
       let bestDist = Infinity;
       for (const it of allInteractables) {
         if (it.id === 'parrot-buddy') continue;
-        const p = it.getPosition();
+        const p = it.getPosition(tmpInteractPos);
         const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
         if (d <= it.radius && d < bestDist) {
           best = it;
@@ -513,7 +602,7 @@ export const worldPage: Page = (ctx) => {
     avatar.root.rotation.y = playerYaw;
     if (celebrateTimer > 0) {
       celebrateTimer -= dt;
-      avatar.update(dt, 'celebrate');
+      avatar.update(dt, reducedMotion ? 'idle' : 'celebrate');
     } else if (!isGrounded) {
       avatar.update(dt, 'jump');
     } else if (moving) {
@@ -523,24 +612,32 @@ export const worldPage: Page = (ctx) => {
     }
 
     if (walkRing.visible) {
-      walkRing.scale.setScalar(1 + Math.sin(elapsed * 7) * 0.14);
+      walkRing.scale.setScalar(reducedMotion ? 1 : 1 + Math.sin(elapsed * 7) * 0.14);
     }
 
-    terrain.update(elapsed);
-    fireflies.update(elapsed, profile.mood === 'evening');
-    treehouse.update(elapsed);
-    living.update(dt, elapsed, playerPos);
-    parrot.update(dt, elapsed, playerPos, playerYaw, moving);
-    questDirector.update(dt, elapsed);
+    terrain.update(elapsed, reducedMotion);
+    fireflies.update(reducedMotion ? 0 : elapsed, profile.mood === 'evening');
+    treehouse.update(reducedMotion ? 0 : elapsed);
+    living.update(dt, elapsed, playerPos, reducedMotion);
+    parrot.update(dt, reducedMotion ? 0 : elapsed, playerPos, playerYaw, moving);
+    questDirector.update(dt, reducedMotion ? 0 : elapsed);
     for (const st of stations) st.update(dt, elapsed);
-    camCtrl.update(dt, playerPos);
+    camCtrl.update(dt, playerPos, reducedMotion);
   });
 
   return () => {
+    window.removeEventListener('keydown', modalFocusTrap);
     window.removeEventListener('keydown', stationKeyHandler);
+    motionQuery?.removeEventListener?.('change', onMotionChange);
+    setBackgroundInert(false);
     input.dispose();
     hud.dispose();
-    if (activeStation) activeStation.exit();
+    if (activeStation) {
+      activeStation.exit();
+      stopSpeech();
+      cancelPendingSfx();
+    }
     sceneMgr.dispose();
+    appEl?.classList.remove('app--world');
   };
 };

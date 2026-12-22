@@ -66,7 +66,7 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
     title: 'Tú estás aquí',
   }, '📍');
 
-  const card = h('div', { class: 'wm-card', role: 'dialog', 'aria-label': 'Mapa de Isla Lingua' },
+  const card = h('div', { class: 'wm-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mapa de Isla Lingua' },
     h('div', { class: 'wm-head' },
       h('h2', {}, '🗺️ Mapa de Isla Lingua'),
       Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar mapa', onClick: opts.onClose })),

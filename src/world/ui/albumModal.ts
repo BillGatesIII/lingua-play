@@ -49,7 +49,7 @@ export function createAlbumModal(opts: AlbumModalOptions): HTMLElement {
       oninput: (e: Event) => { codeInput = (e.currentTarget as HTMLInputElement).value; },
     }) as HTMLInputElement;
 
-    const card = h('div', { class: 'wm-card album-card', role: 'dialog', 'aria-label': 'Álbum y código de la isla' },
+    const card = h('div', { class: 'wm-card album-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Álbum y código de la isla' },
       h('div', { class: 'wm-head' },
         h('h2', {}, '🏆 Álbum de Isla Lingua'),
         Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar álbum', onClick: opts.onClose })),

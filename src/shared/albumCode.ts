@@ -6,7 +6,9 @@ import {
   ISLAND_MOODS,
   OUTFIT_STYLES,
   PARROT_SCHEMES,
+  sanitizeProfile,
   SKIN_TONES,
+  syncGearUnlocks,
   updateProfile,
   type EquippedGear,
   type IslandMood,
@@ -222,6 +224,13 @@ const GEAR_INDEX_BY_ID = new Map<GearId, number>(
   GEAR_CATALOG.map((item, idx) => [item.id, idx]),
 );
 
+const WORLD_HEADER_BITS = {
+  gearLen: 6,
+  catalogLen: 8,
+} as const;
+
+const WORLD_HEADER_TOTAL = WORLD_HEADER_BITS.gearLen + WORLD_HEADER_BITS.catalogLen;
+
 const WORLD_FIELD_BITS = {
   skinTone: 4,
   hairStyle: 4,
@@ -237,7 +246,7 @@ const WORLD_FIELD_BITS = {
   questsCompleted: 8,
 } as const;
 
-const TOTAL_WORLD_BITS =
+const FIXED_WORLD_BITS =
   WORLD_FIELD_BITS.skinTone
   + WORLD_FIELD_BITS.hairStyle
   + WORLD_FIELD_BITS.hairColor
@@ -249,11 +258,9 @@ const TOTAL_WORLD_BITS =
   + WORLD_FIELD_BITS.mood
   + WORLD_FIELD_BITS.hasCustomized
   + WORLD_FIELD_BITS.equippedSlot * 4
-  + WORLD_FIELD_BITS.questsCompleted
-  + GEAR_CATALOG.length
-  + CATALOG.length;
+  + WORLD_FIELD_BITS.questsCompleted;
 
-const MAX_WORLD_PAYLOAD_CHARS = Math.ceil((TOTAL_WORLD_BITS + 1) / 5);
+const MAX_WORLD_PAYLOAD_CHARS = Math.ceil((WORLD_HEADER_TOTAL + FIXED_WORLD_BITS + 63 + 255 + 1) / 5);
 
 function groupWithPrefix(prefix: string, body: string): string {
   const chunks = body.match(/.{1,4}/g) ?? [body];
@@ -273,6 +280,9 @@ function decodeGearSlotIndex(index: number): GearId | null {
 
 /** Encodes stickers, avatar look, unlocked gear, equipped gear, quests count, and island mood into an LP2- code. */
 export function encodeWorldCode(progress: Progress, profile: PlayerProfile): string {
+  const clean = sanitizeProfile(profile);
+  const gearLen = GEAR_CATALOG.length;
+  const catalogLen = CATALOG.length;
   let packed = 0n;
   let shift = 0n;
   const writeBits = (val: bigint | number, bits: number) => {
@@ -281,29 +291,33 @@ export function encodeWorldCode(progress: Progress, profile: PlayerProfile): str
     shift += BigInt(bits);
   };
 
-  writeBits(profile.avatar.skinTone, WORLD_FIELD_BITS.skinTone);
-  writeBits(Math.max(0, HAIR_STYLES.indexOf(profile.avatar.hairStyle)), WORLD_FIELD_BITS.hairStyle);
-  writeBits(profile.avatar.hairColor, WORLD_FIELD_BITS.hairColor);
-  writeBits(Math.max(0, OUTFIT_STYLES.indexOf(profile.avatar.outfitStyle)), WORLD_FIELD_BITS.outfitStyle);
-  writeBits(profile.avatar.shirtColor, WORLD_FIELD_BITS.shirtColor);
-  writeBits(profile.avatar.pantsColor, WORLD_FIELD_BITS.pantsColor);
-  writeBits(profile.avatar.glasses ? 1 : 0, WORLD_FIELD_BITS.glasses);
-  writeBits(profile.avatar.parrotScheme, WORLD_FIELD_BITS.parrotScheme);
-  writeBits(Math.max(0, ISLAND_MOODS.indexOf(profile.mood)), WORLD_FIELD_BITS.mood);
-  writeBits(profile.hasCustomized ? 1 : 0, WORLD_FIELD_BITS.hasCustomized);
+  // Header stores catalog sizes so future additions stay backwards-compatible.
+  writeBits(gearLen, WORLD_HEADER_BITS.gearLen);
+  writeBits(catalogLen, WORLD_HEADER_BITS.catalogLen);
 
-  writeBits(encodeGearSlotIndex(profile.equipped.hat), WORLD_FIELD_BITS.equippedSlot);
-  writeBits(encodeGearSlotIndex(profile.equipped.back), WORLD_FIELD_BITS.equippedSlot);
-  writeBits(encodeGearSlotIndex(profile.equipped.hand), WORLD_FIELD_BITS.equippedSlot);
-  writeBits(encodeGearSlotIndex(profile.equipped.accessory), WORLD_FIELD_BITS.equippedSlot);
-  writeBits(Math.min(255, Math.max(0, Math.floor(profile.questsCompleted))), WORLD_FIELD_BITS.questsCompleted);
+  writeBits(clean.avatar.skinTone, WORLD_FIELD_BITS.skinTone);
+  writeBits(Math.max(0, HAIR_STYLES.indexOf(clean.avatar.hairStyle)), WORLD_FIELD_BITS.hairStyle);
+  writeBits(clean.avatar.hairColor, WORLD_FIELD_BITS.hairColor);
+  writeBits(Math.max(0, OUTFIT_STYLES.indexOf(clean.avatar.outfitStyle)), WORLD_FIELD_BITS.outfitStyle);
+  writeBits(clean.avatar.shirtColor, WORLD_FIELD_BITS.shirtColor);
+  writeBits(clean.avatar.pantsColor, WORLD_FIELD_BITS.pantsColor);
+  writeBits(clean.avatar.glasses ? 1 : 0, WORLD_FIELD_BITS.glasses);
+  writeBits(clean.avatar.parrotScheme, WORLD_FIELD_BITS.parrotScheme);
+  writeBits(Math.max(0, ISLAND_MOODS.indexOf(clean.mood)), WORLD_FIELD_BITS.mood);
+  writeBits(clean.hasCustomized ? 1 : 0, WORLD_FIELD_BITS.hasCustomized);
+
+  writeBits(encodeGearSlotIndex(clean.equipped.hat), WORLD_FIELD_BITS.equippedSlot);
+  writeBits(encodeGearSlotIndex(clean.equipped.back), WORLD_FIELD_BITS.equippedSlot);
+  writeBits(encodeGearSlotIndex(clean.equipped.hand), WORLD_FIELD_BITS.equippedSlot);
+  writeBits(encodeGearSlotIndex(clean.equipped.accessory), WORLD_FIELD_BITS.equippedSlot);
+  writeBits(Math.min(255, Math.max(0, Math.floor(clean.questsCompleted))), WORLD_FIELD_BITS.questsCompleted);
 
   let gearMask = 0n;
-  for (const id of profile.unlockedGear) {
+  for (const id of clean.unlockedGear) {
     const idx = GEAR_INDEX_BY_ID.get(id);
     if (idx !== undefined) gearMask |= 1n << BigInt(idx);
   }
-  writeBits(gearMask, GEAR_CATALOG.length);
+  writeBits(gearMask, gearLen);
 
   let stickerMask = 0n;
   for (const shelf of SHELF_ORDER) {
@@ -312,7 +326,7 @@ export function encodeWorldCode(progress: Progress, profile: PlayerProfile): str
       if (idx !== undefined) stickerMask |= 1n << BigInt(idx);
     }
   }
-  writeBits(stickerMask, CATALOG.length);
+  writeBits(stickerMask, catalogLen);
 
   // Leading sentinel bit prevents collapsing zero fields and guarantees exact version length range.
   packed |= 1n << shift;
@@ -389,12 +403,17 @@ export function decodeWorldCode(raw: string): DecodeWorldResult {
   if (packed === null) return { ok: false, error: 'format' };
   if (payload !== encodeBigIntBase32(packed)) return { ok: false, error: 'format' };
 
-  const sentinelBit = 1n << BigInt(TOTAL_WORLD_BITS);
+  const headerGearMask = (1n << BigInt(WORLD_HEADER_BITS.gearLen)) - 1n;
+  const headerCatalogMask = (1n << BigInt(WORLD_HEADER_BITS.catalogLen)) - 1n;
+  const gearLen = Number(packed & headerGearMask);
+  const catalogLen = Number((packed >> BigInt(WORLD_HEADER_BITS.gearLen)) & headerCatalogMask);
+  const expectedBits = WORLD_HEADER_TOTAL + FIXED_WORLD_BITS + gearLen + catalogLen;
+  const sentinelBit = 1n << BigInt(expectedBits);
   if (packed < sentinelBit || packed >= sentinelBit << 1n) {
     return { ok: false, error: 'format' };
   }
 
-  let cursor = packed & (sentinelBit - 1n);
+  let cursor = (packed & (sentinelBit - 1n)) >> BigInt(WORLD_HEADER_TOTAL);
   const readBits = (bits: number): bigint => {
     const mask = (1n << BigInt(bits)) - 1n;
     const out = cursor & mask;
@@ -419,9 +438,10 @@ export function decodeWorldCode(raw: string): DecodeWorldResult {
   const rawAccessory = decodeGearSlotIndex(Number(readBits(WORLD_FIELD_BITS.equippedSlot)));
   const questsCompleted = Number(readBits(WORLD_FIELD_BITS.questsCompleted));
 
-  const gearMask = readBits(GEAR_CATALOG.length);
+  const gearMask = readBits(gearLen);
   const unlockedGear: GearId[] = [];
-  for (let i = 0; i < GEAR_CATALOG.length; i++) {
+  const gearDecodeCount = Math.min(gearLen, GEAR_CATALOG.length);
+  for (let i = 0; i < gearDecodeCount; i++) {
     if ((gearMask & (1n << BigInt(i))) !== 0n) {
       unlockedGear.push(GEAR_CATALOG[i].id);
     }
@@ -431,7 +451,7 @@ export function decodeWorldCode(raw: string): DecodeWorldResult {
   const validSlot = (slot: keyof EquippedGear, id: GearId | null): GearId | null =>
     id && unlockedSet.has(id) && GEAR_BY_ID[id].slot === slot ? id : null;
 
-  const stickerMask = readBits(CATALOG.length);
+  const stickerMask = readBits(catalogLen);
   const stickers: Record<RewardShelf, string[]> = {
     market: [],
     compass: [],
@@ -443,7 +463,8 @@ export function decodeWorldCode(raw: string): DecodeWorldResult {
     garden: [],
   };
   let stickerCount = 0;
-  for (let i = 0; i < CATALOG.length; i++) {
+  const stickerDecodeCount = Math.min(catalogLen, CATALOG.length);
+  for (let i = 0; i < stickerDecodeCount; i++) {
     if ((stickerMask & (1n << BigInt(i))) !== 0n) {
       const entry = CATALOG[i];
       stickers[entry.shelf].push(entry.emoji);
@@ -489,13 +510,18 @@ export type ApplyWorldCodeResult =
     }
   | { ok: false; error: 'empty' | 'format' | 'checksum' };
 
+export interface ApplyWorldCodeOptions {
+  /** When true, replaces the current avatar appearance, mood, and equipped gear with the code's values. */
+  overwriteLook?: boolean;
+}
+
 /** Applies either an LP2- world code or an LP1- album code, merging stickers & gear safely. */
-export function applyWorldCode(raw: string): ApplyWorldCodeResult {
+export function applyWorldCode(raw: string, options: ApplyWorldCodeOptions = {}): ApplyWorldCodeResult {
   const decoded = decodeWorldCode(raw);
   if (!decoded.ok) return decoded;
 
   let addedCount = 0;
-  updateProgress((p) => {
+  const updatedProgress = updateProgress((p) => {
     for (const shelf of SHELF_ORDER) {
       const existing = shelfItems(p, shelf);
       const merged = [...existing];
@@ -510,14 +536,14 @@ export function applyWorldCode(raw: string): ApplyWorldCodeResult {
   });
 
   if (decoded.version === 1) {
-    return { ok: true, version: 1, totalLoaded: decoded.stickerCount, addedCount, addedGearCount: 0 };
+    const synced = syncGearUnlocks(updatedProgress);
+    return { ok: true, version: 1, totalLoaded: decoded.stickerCount, addedCount, addedGearCount: synced.length };
   }
 
   let addedGearCount = 0;
   updateProfile((prof) => {
-    prof.avatar = { ...decoded.avatar };
-    prof.mood = decoded.mood;
-    prof.hasCustomized = decoded.hasCustomized;
+    const adoptLook = Boolean(options.overwriteLook) || (!prof.hasCustomized && decoded.hasCustomized);
+    prof.hasCustomized = prof.hasCustomized || decoded.hasCustomized;
     prof.questsCompleted = Math.max(prof.questsCompleted, decoded.questsCompleted);
     const mergedGear = new Set<GearId>(prof.unlockedGear);
     for (const id of decoded.unlockedGear) {
@@ -527,8 +553,14 @@ export function applyWorldCode(raw: string): ApplyWorldCodeResult {
       }
     }
     prof.unlockedGear = [...mergedGear];
-    prof.equipped = { ...decoded.equipped };
+    if (adoptLook) {
+      prof.avatar = { ...decoded.avatar };
+      prof.mood = decoded.mood;
+      prof.equipped = { ...decoded.equipped };
+    }
   });
+  const synced = syncGearUnlocks(updatedProgress);
+  addedGearCount += synced.length;
 
   return {
     ok: true,

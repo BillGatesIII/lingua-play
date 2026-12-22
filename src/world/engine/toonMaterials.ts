@@ -5,6 +5,7 @@ export const INK_COLOR = 0x1f1b3d;
 
 const gradientCache = new Map<number, THREE.DataTexture>();
 const badgeTextureCache = new Map<string, THREE.CanvasTexture>();
+const badgeTextureSet = new Set<THREE.Texture>();
 let blobShadowTexture: THREE.CanvasTexture | null = null;
 
 /** Cached 1D nearest-filtered toon gradient ramp for chunky cel-shaded look. */
@@ -157,6 +158,7 @@ export function createCanvasBadgeTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   badgeTextureCache.set(key, tex);
+  badgeTextureSet.add(tex);
   return tex;
 }
 
@@ -220,22 +222,21 @@ export function disposeObjectTree(root: THREE.Object3D): void {
 
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
-      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+      if (obj.geometry && !obj.geometry.userData?.shared && !disposedGeos.has(obj.geometry)) {
         obj.geometry.dispose();
         disposedGeos.add(obj.geometry);
       }
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
-        if (!m || m === sharedInkOutlineMat || disposedMats.has(m)) continue;
-        if ('map' in m && m.map && m.map !== blobShadowTexture) {
-          const isCachedBadge = [...badgeTextureCache.values()].includes(m.map as THREE.CanvasTexture);
-          if (!isCachedBadge) (m.map as THREE.Texture).dispose();
+        if (!m || m === sharedInkOutlineMat || m.userData?.shared || disposedMats.has(m)) continue;
+        if ('map' in m && m.map && m.map !== blobShadowTexture && !badgeTextureSet.has(m.map as THREE.Texture)) {
+          (m.map as THREE.Texture).dispose();
         }
         m.dispose();
         disposedMats.add(m);
       }
     } else if (obj instanceof THREE.Sprite) {
-      if (obj.material && !disposedMats.has(obj.material)) {
+      if (obj.material && !obj.material.userData?.shared && !disposedMats.has(obj.material)) {
         obj.material.dispose();
         disposedMats.add(obj.material);
       }

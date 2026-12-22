@@ -181,10 +181,43 @@ export interface TerrainBuildResult {
   groundMesh: THREE.Mesh;
   waterMesh: THREE.Mesh;
   foamMesh: THREE.Mesh;
-  update(elapsed: number): void;
+  update(elapsed: number, reducedMotion?: boolean): void;
 }
 
-function makeTree(x: number, z: number, scale: number, kind: 'puff' | 'pine' | 'palm'): THREE.Group {
+interface TreeSharedAssets {
+  palmTrunkMat: THREE.MeshToonMaterial;
+  trunkMat: THREE.MeshToonMaterial;
+  palmLeafMat: THREE.MeshToonMaterial;
+  pineMats: readonly THREE.MeshToonMaterial[];
+  puffMatA: THREE.MeshToonMaterial;
+  puffMatB: THREE.MeshToonMaterial;
+  puffSideMat: THREE.MeshToonMaterial;
+  stemMat: THREE.MeshToonMaterial;
+  blossomMats: readonly THREE.MeshToonMaterial[];
+}
+
+function createTreeSharedAssets(): TreeSharedAssets {
+  const mark = <T extends THREE.Material>(m: T): T => { m.userData.shared = true; return m; };
+  return {
+    palmTrunkMat: mark(toonMat(0xb87d4b)),
+    trunkMat: mark(toonMat(0x9a6539)),
+    palmLeafMat: mark(toonMat(0x2f9e44)),
+    pineMats: [mark(toonMat(0x17734b)), mark(toonMat(0x228b54)), mark(toonMat(0x2f9e44))],
+    puffMatA: mark(toonMat(0x2f9e44)),
+    puffMatB: mark(toonMat(0x3eb357)),
+    puffSideMat: mark(toonMat(0x47bd61)),
+    stemMat: mark(toonMat(0x17734b)),
+    blossomMats: [
+      mark(toonMat(0xff6b6b)),
+      mark(toonMat(0xffd23f)),
+      mark(toonMat(0xff9ecb)),
+      mark(toonMat(0x5b3df5)),
+      mark(toonMat(0xffffff)),
+    ],
+  };
+}
+
+function makeTree(x: number, z: number, scale: number, kind: 'puff' | 'pine' | 'palm', assets: TreeSharedAssets): THREE.Group {
   const g = new THREE.Group();
   const y = getTerrainHeight(x, z);
   g.position.set(x, y, z);
@@ -194,7 +227,7 @@ function makeTree(x: number, z: number, scale: number, kind: 'puff' | 'pine' | '
   if (kind === 'palm') {
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18 * scale, 0.3 * scale, 4.2 * scale, 7),
-      toonMat(0xb87d4b),
+      assets.palmTrunkMat,
     );
     trunk.position.y = 2.1 * scale;
     trunk.rotation.z = Math.sin(x + z) * 0.14;
@@ -202,10 +235,9 @@ function makeTree(x: number, z: number, scale: number, kind: 'puff' | 'pine' | '
     g.add(trunk);
 
     const crownY = 4.1 * scale;
-    const leafMat = toonMat(0x2f9e44);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.65 * scale, 2.5 * scale, 5), leafMat);
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.65 * scale, 2.5 * scale, 5), assets.palmLeafMat);
       frond.position.set(Math.cos(a) * 1.0 * scale, crownY, Math.sin(a) * 1.0 * scale);
       frond.rotation.z = -Math.PI * 0.42;
       frond.rotation.y = -a;
@@ -217,33 +249,32 @@ function makeTree(x: number, z: number, scale: number, kind: 'puff' | 'pine' | '
 
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.28 * scale, 0.4 * scale, 2.2 * scale, 7),
-    toonMat(0x9a6539),
+    assets.trunkMat,
   );
   trunk.position.y = 1.1 * scale;
   trunk.castShadow = true;
   g.add(trunk);
 
   if (kind === 'pine') {
-    const colors = [0x17734b, 0x228b54, 0x2f9e44];
     for (let i = 0; i < 3; i++) {
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry((1.8 - i * 0.36) * scale, 2.1 * scale, 7),
-        toonMat(colors[i]),
+        assets.pineMats[i],
       );
       cone.position.y = (2.4 + i * 1.2) * scale;
       cone.castShadow = true;
       g.add(cone);
     }
   } else {
-    const foliageColor = ((Math.round(x * 3 + z) % 2) === 0) ? 0x2f9e44 : 0x3eb357;
-    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.65 * scale, 1), toonMat(foliageColor));
+    const foliageMat = ((Math.round(x * 3 + z) % 2) === 0) ? assets.puffMatA : assets.puffMatB;
+    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.65 * scale, 1), foliageMat);
     main.position.y = 3.1 * scale;
     main.scale.set(1.05, 0.92, 1.0);
     main.castShadow = true;
     addInkOutline(main, 1.035);
     g.add(main);
 
-    const side = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1 * scale, 1), toonMat(0x47bd61));
+    const side = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1 * scale, 1), assets.puffSideMat);
     side.position.set(0.95 * scale, 2.65 * scale, 0.35 * scale);
     side.castShadow = true;
     g.add(side);
@@ -279,20 +310,19 @@ function makeLanternPost(x: number, z: number, lights: WorldLights): THREE.Group
   return g;
 }
 
-function makeFlowerPatch(x: number, z: number, seed: number): THREE.Group {
+function makeFlowerPatch(x: number, z: number, seed: number, assets: TreeSharedAssets): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, getTerrainHeight(x, z), z);
-  const colors = [0xff6b6b, 0xffd23f, 0xff9ecb, 0x5b3df5, 0xffffff];
   for (let i = 0; i < 4; i++) {
     const a = seed + i * 1.7;
     const fx = Math.cos(a) * 0.65;
     const fz = Math.sin(a) * 0.65;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.32, 4), toonMat(0x17734b));
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.32, 4), assets.stemMat);
     stem.position.set(fx, 0.16, fz);
     g.add(stem);
     const blossom = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.16, 0),
-      toonMat(colors[(seed + i) % colors.length]),
+      assets.blossomMats[(seed + i) % assets.blossomMats.length],
     );
     blossom.position.set(fx, 0.35, fz);
     g.add(blossom);
@@ -449,6 +479,7 @@ export function buildIslandTerrain(
   }
 
   // Deterministic trees placed safely outside landmark pads and paths
+  const sharedAssets = createTreeSharedAssets();
   let seed = 1337;
   const nextRand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -470,7 +501,7 @@ export function buildIslandTerrain(
 
     const kind = ty < 1.35 ? 'palm' : tz < -14 ? 'pine' : 'puff';
     const scale = 0.85 + nextRand() * 0.42;
-    group.add(makeTree(tx, tz, scale, kind));
+    group.add(makeTree(tx, tz, scale, kind, sharedAssets));
     collisions.addCircle(tx, tz, 0.65 * scale);
   }
 
@@ -507,7 +538,7 @@ export function buildIslandTerrain(
     const fz = Math.sin(angle) * radius;
     if (isNearAnyPadOrPath(fx, fz, 0.1)) continue;
     if (getTerrainHeight(fx, fz) < 1.3) continue;
-    group.add(makeFlowerPatch(fx, fz, i));
+    group.add(makeFlowerPatch(fx, fz, i, sharedAssets));
   }
 
   const waterBasePos = waterGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -519,7 +550,8 @@ export function buildIslandTerrain(
     groundMesh,
     waterMesh,
     foamMesh,
-    update(elapsed: number) {
+    update(elapsed: number, reducedMotion = false) {
+      if (reducedMotion) return;
       foamMesh.scale.setScalar(1 + Math.sin(elapsed * 1.4) * 0.018);
       for (let i = 0; i < waterBasePos.count; i++) {
         const wx = waterBasePos.getX(i);

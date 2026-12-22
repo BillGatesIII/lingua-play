@@ -148,7 +148,7 @@ export function applyIslandMood(
     lights.sun.position.set(34, 48, 28);
     lights.fill.color.setHex(0xbdeff7);
     lights.fill.intensity = 0.45;
-    for (const pl of lights.lanternLights) pl.intensity = 0;
+    for (const pl of lights.lanternLights) { pl.intensity = 0; pl.visible = false; }
     for (const bulb of lights.lanternBulbs) {
       bulb.emissive.setHex(0x000000);
       bulb.emissiveIntensity = 0;
@@ -166,7 +166,7 @@ export function applyIslandMood(
     lights.sun.position.set(-46, 28, 30);
     lights.fill.color.setHex(0xff9ecb);
     lights.fill.intensity = 0.38;
-    for (const pl of lights.lanternLights) pl.intensity = 0.8;
+    for (const pl of lights.lanternLights) { pl.intensity = 0.8; pl.visible = true; }
     for (const bulb of lights.lanternBulbs) {
       bulb.emissive.setHex(0xffc44d);
       bulb.emissiveIntensity = 0.7;
@@ -184,7 +184,7 @@ export function applyIslandMood(
     lights.sun.position.set(-22, 42, -32);
     lights.fill.color.setHex(0xffb36b);
     lights.fill.intensity = 0.25;
-    for (const pl of lights.lanternLights) pl.intensity = 2.6;
+    for (const pl of lights.lanternLights) { pl.intensity = 2.6; pl.visible = true; }
     for (const bulb of lights.lanternBulbs) {
       bulb.emissive.setHex(0xffd23f);
       bulb.emissiveIntensity = 1.4;

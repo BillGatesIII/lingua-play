@@ -55,8 +55,8 @@ export class CameraController {
     this.camera.lookAt(this.currentLookAt);
   }
 
-  update(dt: number, playerPos: THREE.Vector3): void {
-    const smooth = 1 - Math.exp(-7.0 * dt);
+  update(dt: number, playerPos: THREE.Vector3, reducedMotion = false): void {
+    const smooth = reducedMotion ? 1 : 1 - Math.exp(-7.0 * dt);
 
     if (this.focusPos && this.focusLookAt) {
       this.desiredPos.copy(this.focusPos);

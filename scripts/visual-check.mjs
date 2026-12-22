@@ -27,30 +27,34 @@ function findBrowserExecutable() {
     return process.env.PLAYWRIGHT_CHROME_PATH;
   }
 
-  const localAppData = process.env.LOCALAPPDATA;
-  if (localAppData) {
-    const pwDir = path.join(localAppData, 'ms-playwright');
-    if (fs.existsSync(pwDir)) {
-      const entries = fs.readdirSync(pwDir)
-        .filter((name) => name.startsWith('chromium-'))
-        .sort((a, b) => {
-          const na = Number(a.split('-')[1]) || 0;
-          const nb = Number(b.split('-')[1]) || 0;
-          return nb - na;
-        });
-      for (const entry of entries) {
-        const candidates = [
-          path.join(pwDir, entry, 'chrome-win64', 'chrome.exe'),
-          path.join(pwDir, entry, 'chrome-win', 'chrome.exe'),
-          path.join(pwDir, entry, 'chrome-linux', 'chrome'),
-        ];
-        for (const c of candidates) {
-          if (fs.existsSync(c)) return c;
-        }
+  const cacheRoots = [
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : null,
+    process.env.XDG_CACHE_HOME ? path.join(process.env.XDG_CACHE_HOME, 'ms-playwright') : null,
+    process.env.HOME ? path.join(process.env.HOME, '.cache', 'ms-playwright') : null,
+  ].filter(Boolean);
+
+  for (const pwDir of cacheRoots) {
+    if (!fs.existsSync(pwDir)) continue;
+    const entries = fs.readdirSync(pwDir)
+      .filter((name) => name.startsWith('chromium-'))
+      .sort((a, b) => {
+        const na = Number(a.split('-')[1]) || 0;
+        const nb = Number(b.split('-')[1]) || 0;
+        return nb - na;
+      });
+    for (const entry of entries) {
+      const candidates = [
+        path.join(pwDir, entry, 'chrome-win64', 'chrome.exe'),
+        path.join(pwDir, entry, 'chrome-win', 'chrome.exe'),
+        path.join(pwDir, entry, 'chrome-linux', 'chrome'),
+      ];
+      for (const c of candidates) {
+        if (fs.existsSync(c)) return c;
       }
     }
   }
 
+  const localAppData = process.env.LOCALAPPDATA;
   const systemCandidates = [
     path.join(process.env.ProgramFiles || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
     path.join(process.env['ProgramFiles(x86)'] || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -70,7 +74,7 @@ function startStaticServer(dir) {
       const rawUrl = (req.url || '/').split('?')[0];
       const relPath = rawUrl === '/' ? 'index.html' : rawUrl.replace(/^\/+/, '');
       const fullPath = path.resolve(dir, relPath);
-      if (!fullPath.startsWith(dir)) {
+      if (fullPath !== dir && !fullPath.startsWith(dir + path.sep)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -270,6 +274,9 @@ async function main() {
     console.log(`Page errors: ${pageErrors.length}`);
     if (consoleErrors.length) console.log('Console errors detail:', consoleErrors);
     if (pageErrors.length) console.log('Page errors detail:', pageErrors);
+    if (consoleErrors.length || pageErrors.length || captured.length !== 16) {
+      process.exitCode = 1;
+    }
   } finally {
     if (browser) await browser.close();
     await new Promise((resolve) => server.close(resolve));

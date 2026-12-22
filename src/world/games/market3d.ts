@@ -23,10 +23,14 @@ import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
 import { h } from '../../ui/dom';
 import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
-import { addInkOutline, createBlobShadow, createCanvasBadgeTexture, createSignSprite, toonMat } from '../engine/toonMaterials';
+import { addInkOutline, createBlobShadow, createCanvasBadgeTexture, createSignSprite, disposeObjectTree, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
+  markShared,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -50,7 +54,9 @@ export class MarketStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32(Date.now() & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x1157));
+  private readonly sharedCoinGeo = markShared(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12));
+  private readonly sharedCoinMat = markShared(toonMat(0xffd23f));
   private ctx: StationContext | null = null;
   private active = false;
   private phase: 'bag' | 'change' | 'done' = 'bag';
@@ -224,14 +230,15 @@ export class MarketStation3D implements WorldGameStation {
   exit(): void {
     this.active = false;
     this.ctx = null;
+    while (this.flyingProps.length > 0) {
+      const fp = this.flyingProps.pop()!;
+      this.group.remove(fp.mesh);
+      disposeObjectTree(fp.mesh);
+    }
     for (const c of this.coinMeshes.values()) c.visible = false;
     for (const crate of this.crateMeshes.values()) crate.visible = true;
-    this.clearChildren(this.basketGroup);
-    this.clearChildren(this.counterCoinsGroup);
-  }
-
-  private clearChildren(obj: THREE.Object3D): void {
-    while (obj.children.length > 0) obj.remove(obj.children[0]);
+    clearGroup(this.basketGroup);
+    clearGroup(this.counterCoinsGroup);
   }
 
   private startOrder(): void {
@@ -243,7 +250,10 @@ export class MarketStation3D implements WorldGameStation {
     this.message = null;
     this.mistakes = 0;
 
-    if (this.customerLabel) this.customerGroup.remove(this.customerLabel);
+    if (this.customerLabel) {
+      disposeObjectTree(this.customerLabel);
+      this.customerGroup.remove(this.customerLabel);
+    }
     this.customerLabel = createSignSprite(this.customer.emoji, {
       bg: '#fffaf0',
       width: 128,
@@ -255,8 +265,13 @@ export class MarketStation3D implements WorldGameStation {
     this.customerLabel.position.y = 2.75;
     this.customerGroup.add(this.customerLabel);
 
-    this.clearChildren(this.basketGroup);
-    this.clearChildren(this.counterCoinsGroup);
+    while (this.flyingProps.length > 0) {
+      const fp = this.flyingProps.pop()!;
+      this.group.remove(fp.mesh);
+      disposeObjectTree(fp.mesh);
+    }
+    clearGroup(this.basketGroup);
+    clearGroup(this.counterCoinsGroup);
     for (const crate of this.crateMeshes.values()) crate.visible = true;
     for (const coin of this.coinMeshes.values()) coin.visible = false;
 
@@ -303,7 +318,12 @@ export class MarketStation3D implements WorldGameStation {
 
   private clearBasket(): void {
     this.basket = {};
-    this.clearChildren(this.basketGroup);
+    while (this.flyingProps.length > 0) {
+      const fp = this.flyingProps.pop()!;
+      this.group.remove(fp.mesh);
+      disposeObjectTree(fp.mesh);
+    }
+    clearGroup(this.basketGroup);
     playSfx('remove');
     this.message = null;
     this.renderHud();
@@ -335,7 +355,7 @@ export class MarketStation3D implements WorldGameStation {
     this.coins.push(value);
     playSfx('coin');
     speakEnglish(`${value}`, { mode: 'click' });
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), toonMat(0xffd23f));
+    const disc = new THREE.Mesh(this.sharedCoinGeo, this.sharedCoinMat);
     disc.position.set((this.coins.length % 4) * 0.4 - 0.6, Math.floor(this.coins.length / 4) * 0.1, 0);
     this.counterCoinsGroup.add(disc);
     this.message = null;
@@ -455,17 +475,15 @@ export class MarketStation3D implements WorldGameStation {
     if (this.phase === 'bag') {
       const hits = raycaster.intersectObjects([...this.crateMeshes.values()], true);
       if (hits.length > 0) {
-        let cur: THREE.Object3D | null = hits[0].object;
-        while (cur && !cur.userData.productId) cur = cur.parent;
-        const p = PRODUCTS.find((x) => x.id === cur?.userData.productId);
+        const productId = pickUserData<string>(hits[0].object, 'productId');
+        const p = PRODUCTS.find((x) => x.id === productId);
         if (p) return `${p.emoji} ${p.es.one} (${p.price}🪙)`;
       }
     } else if (this.phase === 'change') {
       const hits = raycaster.intersectObjects([...this.coinMeshes.values()], true);
       if (hits.length > 0) {
-        let cur: THREE.Object3D | null = hits[0].object;
-        while (cur && !cur.userData.coinValue) cur = cur.parent;
-        if (cur?.userData.coinValue) return `🪙 +${cur.userData.coinValue}`;
+        const coinValue = pickUserData<number>(hits[0].object, 'coinValue');
+        if (coinValue !== undefined) return `🪙 +${coinValue}`;
       }
     }
     return null;
@@ -475,20 +493,18 @@ export class MarketStation3D implements WorldGameStation {
     if (this.phase === 'bag') {
       const hits = raycaster.intersectObjects([...this.crateMeshes.values()], true);
       if (hits.length > 0) {
-        let cur: THREE.Object3D | null = hits[0].object;
-        while (cur && !cur.userData.productId) cur = cur.parent;
-        if (cur?.userData.productId) {
-          this.addProduct(String(cur.userData.productId));
+        const productId = pickUserData<string>(hits[0].object, 'productId');
+        if (productId) {
+          this.addProduct(productId);
           return true;
         }
       }
     } else if (this.phase === 'change') {
       const hits = raycaster.intersectObjects([...this.coinMeshes.values()], true);
       if (hits.length > 0) {
-        let cur: THREE.Object3D | null = hits[0].object;
-        while (cur && !cur.userData.coinValue) cur = cur.parent;
-        if (cur?.userData.coinValue) {
-          this.addCoin(Number(cur.userData.coinValue));
+        const coinValue = pickUserData<number>(hits[0].object, 'coinValue');
+        if (coinValue !== undefined) {
+          this.addCoin(coinValue);
           return true;
         }
       }

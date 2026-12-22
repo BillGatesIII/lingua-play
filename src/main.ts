@@ -13,7 +13,7 @@ import { stationPage } from './games/station/station';
 import { wordsPage } from './games/words/words';
 import { landingPage } from './pages/landing';
 import type { Page, PageCleanup } from './pages/types';
-import { worldPage } from './world/worldPage';
+import { isWebGLAvailable } from './world/engine/webgl';
 import { finishPlayBreak, loadBreakState } from './shared/playBreak';
 import { bindAudioUnlock, cancelPendingSfx, playSfx } from './shared/sfx';
 import { loadProgress, localDateKey, updateProgress } from './shared/storage';
@@ -21,8 +21,33 @@ import { preloadVoices, stopSpeech } from './shared/voice';
 import { Button } from './ui/components';
 import { h } from './ui/dom';
 
+const lazyWorldPage: Page = (ctx) => {
+  if (!isWebGLAvailable()) {
+    app.classList.remove('app--world');
+    return landingPage(ctx);
+  }
+  let cleanup: void | PageCleanup;
+  let dead = false;
+  import('./world/worldPage')
+    .then((m) => {
+      if (!dead) cleanup = m.worldPage(ctx);
+    })
+    .catch(() => {
+      if (!dead) {
+        app.classList.remove('app--world');
+        ctx.root.replaceChildren();
+        cleanup = landingPage(ctx);
+      }
+    });
+  return () => {
+    dead = true;
+    if (typeof cleanup === 'function') cleanup();
+    app.classList.remove('app--world');
+  };
+};
+
 const routes: Record<string, Page> = {
-  '/': worldPage,
+  '/': lazyWorldPage,
   '/classic': landingPage,
   '/market': marketPage,
   '/compass': compassPage,
@@ -72,8 +97,8 @@ function drawHeader() {
     }
     drawHeader();
   };
-  const isWorld = (location.hash.replace(/^#/, '') || '/') === '/';
-  app.classList.toggle('app--world', isWorld);
+  const path = location.hash.replace(/^#/, '') || '/';
+  const isWorldRoute = (path === '/' || !Object.hasOwn(routes, path)) && isWebGLAvailable();
   header.replaceChildren(
     h('a', {
       class: 'logo',
@@ -83,7 +108,7 @@ function drawHeader() {
       },
     }, h('span', { 'aria-hidden': 'true' }, '🦜 '), 'Lingua Play'),
     h('div', { class: 'toolbar' },
-      !isWorld
+      !isWorldRoute
         ? Button('🏝️ Mundo 3D', {
             variant: 'ghost',
             href: '#/',
@@ -116,7 +141,7 @@ function render() {
   drawHeader();
   main.replaceChildren();
   const path = location.hash.replace(/^#/, '') || '/';
-  const page = Object.hasOwn(routes, path) ? routes[path] : worldPage;
+  const page = Object.hasOwn(routes, path) ? routes[path] : lazyWorldPage;
   cleanup = page({ root: main, refresh: render });
 }
 

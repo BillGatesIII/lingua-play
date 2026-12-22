@@ -13,6 +13,8 @@ export class ParrotBuddy {
 
   private guideTarget: THREE.Vector3 | null = null;
   private guideTimer = 0;
+  private readonly scratchDesired = new THREE.Vector3();
+  private readonly scratchDir = new THREE.Vector3();
 
   constructor(schemeIndex = 0) {
     const scheme = PARROT_SCHEMES[schemeIndex] ?? PARROT_SCHEMES[0];
@@ -80,10 +82,10 @@ export class ParrotBuddy {
     this.leftWing.rotation.z = flap;
     this.rightWing.rotation.z = -flap;
 
-    const desired = new THREE.Vector3();
+    const desired = this.scratchDesired;
     if (this.guideTarget && this.guideTimer > 0) {
       this.guideTimer -= dt;
-      const dir = this.guideTarget.clone().sub(playerPos);
+      const dir = this.scratchDir.copy(this.guideTarget).sub(playerPos);
       dir.y = 0;
       if (dir.lengthSq() > 0.1) dir.normalize();
       desired.copy(playerPos).addScaledVector(dir, 5.2);

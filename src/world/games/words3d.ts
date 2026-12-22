@@ -16,10 +16,14 @@ import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
 import { h } from '../../ui/dom';
 import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
-import { addInkOutline, createCanvasBadgeTexture, createSignSprite, toonMat } from '../engine/toonMaterials';
+import { addInkOutline, createCanvasBadgeTexture, createSignSprite, disposeObjectTree, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
+  markShared,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -35,7 +39,7 @@ export class WordsStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 503) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x5031));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
@@ -50,6 +54,14 @@ export class WordsStation3D implements WorldGameStation {
   private readonly tilesGroup = new THREE.Group();
   private readonly slotsGroup = new THREE.Group();
   private readonly tileMeshes = new Map<number, THREE.Group>();
+  private readonly sharedSlotGeo = markShared(new THREE.BoxGeometry(1, 0.35, 1.05));
+  private readonly sharedSlotEmptyMat = markShared(toonMat(0xebe3ff));
+  private readonly sharedSlotFilledMat = markShared(toonMat(0xffd23f));
+  private readonly sharedTileBlockGeo = markShared(new THREE.BoxGeometry(1.05, 0.9, 0.85));
+  private readonly sharedTileBlockMat = markShared(toonMat(0xffffff));
+  private readonly sharedTileBlockUsedMat = markShared(toonMat(0xcbd5e1));
+  private readonly sharedTileFaceGeo = markShared(new THREE.PlaneGeometry(0.92, 0.78));
+  private readonly sharedTileTopGeo = markShared(new THREE.PlaneGeometry(0.92, 0.76));
   private pictureSprite: THREE.Sprite | null = null;
   private animTime = 0;
 
@@ -111,7 +123,10 @@ export class WordsStation3D implements WorldGameStation {
     this.mistakes = 0;
     this.message = null;
 
-    if (this.pictureSprite) this.group.remove(this.pictureSprite);
+    if (this.pictureSprite) {
+      disposeObjectTree(this.pictureSprite);
+      this.group.remove(this.pictureSprite);
+    }
     this.pictureSprite = createSignSprite(this.puzzle.emoji, {
       bg: '#ffd23f',
       width: 160,
@@ -130,14 +145,15 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   private rebuildSlots(): void {
-    while (this.slotsGroup.children.length > 0) this.slotsGroup.remove(this.slotsGroup.children[0]);
+    clearGroup(this.slotsGroup);
     const len = wordLetterCount(this.puzzle, 'es');
     const spacing = Math.min(1.3, 8.2 / Math.max(1, len));
     for (let i = 0; i < len; i++) {
       const ch = this.selectedIds[i] !== undefined
         ? (this.puzzle.tiles.find((t) => t.id === this.selectedIds[i])?.letter.toUpperCase() ?? '')
         : '';
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(spacing * 0.85, 0.35, 1.05), toonMat(ch ? 0xffd23f : 0xebe3ff));
+      const ped = new THREE.Mesh(this.sharedSlotGeo, ch ? this.sharedSlotFilledMat : this.sharedSlotEmptyMat);
+      ped.scale.x = spacing * 0.85;
       ped.position.set((i - (len - 1) / 2) * spacing, 0.25, 0.5);
       this.slotsGroup.add(ped);
       if (ch) {
@@ -149,7 +165,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   private rebuildTiles(): void {
-    while (this.tilesGroup.children.length > 0) this.tilesGroup.remove(this.tilesGroup.children[0]);
+    clearGroup(this.tilesGroup);
     this.tileMeshes.clear();
     const tiles = this.puzzle.tiles;
     const perRow = Math.min(6, Math.ceil(tiles.length / 2));
@@ -162,8 +178,8 @@ export class WordsStation3D implements WorldGameStation {
 
       const used = this.selectedIds.includes(tile.id);
       const block = new THREE.Mesh(
-        new THREE.BoxGeometry(1.05, 0.9, 0.85),
-        toonMat(used ? 0xcbd5e1 : 0xffffff),
+        this.sharedTileBlockGeo,
+        used ? this.sharedTileBlockUsedMat : this.sharedTileBlockMat,
       );
       block.position.y = 0.45;
       block.castShadow = true;
@@ -177,9 +193,9 @@ export class WordsStation3D implements WorldGameStation {
         fontSize: 64,
       });
       const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.78), faceMat);
+      const face = new THREE.Mesh(this.sharedTileFaceGeo, faceMat);
       face.position.set(0, 0.48, 0.44);
-      const topFace = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.76), faceMat);
+      const topFace = new THREE.Mesh(this.sharedTileTopGeo, faceMat);
       topFace.rotation.x = -Math.PI / 2;
       topFace.position.set(0, 0.915, 0);
       g.add(block, face, topFace);
@@ -304,19 +320,17 @@ export class WordsStation3D implements WorldGameStation {
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return null;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && cur.userData.tileId === undefined) cur = cur.parent;
-    const tile = this.puzzle.tiles.find((t) => t.id === cur?.userData.tileId);
+    const tileId = pickUserData<number>(hits[0].object, 'tileId');
+    const tile = this.puzzle.tiles.find((t) => t.id === tileId);
     return tile ? `Letra ${tile.letter.toUpperCase()}` : null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return false;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && cur.userData.tileId === undefined) cur = cur.parent;
-    if (cur?.userData.tileId === undefined) return false;
-    this.pickTile(Number(cur.userData.tileId));
+    const tileId = pickUserData<number>(hits[0].object, 'tileId');
+    if (tileId === undefined) return false;
+    this.pickTile(tileId);
     return true;
   }
 

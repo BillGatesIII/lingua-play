@@ -23,8 +23,10 @@ export class WorldHud {
   private readonly questPill = h('button', { type: 'button', class: 'wh-quest-pill' });
   private readonly moodBtn: HTMLButtonElement;
   private readonly interactBtn = h('button', { type: 'button', class: 'wh-interact-btn', hidden: true });
+  private readonly interactLive = h('span', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   private readonly whistleBtn: HTMLButtonElement;
-  private readonly toast = h('div', { class: 'wh-toast', hidden: true });
+  private readonly toast = h('div', { class: 'wh-toast', role: 'status', 'aria-live': 'polite', hidden: true });
+  private lastInteractLabel: string | null = null;
   private toastTimer: number | null = null;
 
   constructor(callbacks: WorldHudCallbacks, initialMood: IslandMood) {
@@ -92,7 +94,7 @@ export class WorldHud {
           onClick: () => callbacks.onJump(),
         })));
 
-    this.root.append(topLeft, topRight, this.toast, bottomBar, this.hoverTip);
+    this.root.append(topLeft, topRight, this.toast, this.interactLive, bottomBar, this.hoverTip);
   }
 
   setMood(mood: IslandMood): void {
@@ -115,12 +117,16 @@ export class WorldHud {
   }
 
   setInteractPrompt(label: string | null): void {
+    if (label === this.lastInteractLabel) return;
+    this.lastInteractLabel = label;
     if (!label) {
       this.interactBtn.hidden = true;
+      this.interactLive.textContent = '';
       return;
     }
     this.interactBtn.hidden = false;
     this.interactBtn.textContent = `▶ ${label}`;
+    this.interactLive.textContent = label;
   }
 
   setHoverTip(label: string | null, x: number, y: number): void {

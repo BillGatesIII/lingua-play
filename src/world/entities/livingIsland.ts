@@ -19,6 +19,7 @@ export interface RoamingVillager {
 
 interface PuffParticle {
   mesh: THREE.Mesh;
+  active: boolean;
   age: number;
   maxAge: number;
   vx: number;
@@ -160,6 +161,19 @@ export class LivingIsland {
     this.trainGroup.add(loco);
     this.group.add(this.trainGroup);
 
+    // Fixed pool of reusable smoke puffs to avoid per-second GPU churn
+    const puffGeo = new THREE.SphereGeometry(0.32, 7, 7);
+    puffGeo.userData.shared = true;
+    for (let i = 0; i < 16; i++) {
+      const mesh = new THREE.Mesh(
+        puffGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
+      );
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.smokePuffs.push({ mesh, active: false, age: 0, maxAge: 1.5, vx: 0, vz: 0 });
+    }
+
     // 2. Cute roaming villagers around Plaza & paths
     const villagerDefs: {
       id: string;
@@ -288,8 +302,9 @@ export class LivingIsland {
     this.trainSpeed = 0.024;
   }
 
-  update(dt: number, elapsed: number, playerPos: THREE.Vector3): void {
+  update(dt: number, elapsed: number, playerPos: THREE.Vector3, reducedMotion = false): void {
     // Move train along curve
+    const trainDt = reducedMotion ? 0 : dt;
     if (this.trainMode === 'docking') {
       const targetT = 0.0;
       const diff = ((targetT - this.trainT + 1.5) % 1) - 0.5;
@@ -300,13 +315,13 @@ export class LivingIsland {
         this.trainT = (this.trainT + Math.sign(diff) * Math.min(Math.abs(diff), 0.06 * dt) + 1) % 1;
       }
     } else if (this.trainMode === 'departing') {
-      this.trainT = (this.trainT + this.trainSpeed * dt) % 1;
+      this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
       this.trainSpeed = Math.max(0.024, this.trainSpeed - 0.01 * dt);
       if (this.trainT > 0.16 && this.trainT < 0.25) {
         this.trainMode = 'docking';
       }
     } else if (this.trainMode === 'loop') {
-      this.trainT = (this.trainT + this.trainSpeed * dt) % 1;
+      this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
     }
 
     const tp = this.trainCurve.getPointAt(this.trainT);
@@ -314,26 +329,36 @@ export class LivingIsland {
     this.trainGroup.position.copy(tp);
     this.trainGroup.lookAt(tp.x + tangent.x, tp.y + tangent.y, tp.z + tangent.z);
 
-    // Rising toon smoke puffs
-    this.smokeTimer -= dt;
-    if (this.smokeTimer <= 0 && (this.trainMode !== 'parked' || Math.random() < 0.35)) {
-      this.smokeTimer = this.trainMode === 'departing' ? 0.12 : 0.28;
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 7, 7),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
-      );
-      puff.position.set(tp.x + tangent.x * 0.9, tp.y + 2.15, tp.z + tangent.z * 0.9);
-      this.group.add(puff);
-      this.smokePuffs.push({ mesh: puff, age: 0, maxAge: 1.5, vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4 });
+    // Rising toon smoke puffs (reusing fixed pool)
+    if (!reducedMotion) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0 && (this.trainMode !== 'parked' || Math.random() < 0.35)) {
+        this.smokeTimer = this.trainMode === 'departing' ? 0.12 : 0.28;
+        const slot = this.smokePuffs.find((p) => !p.active);
+        if (slot) {
+          slot.active = true;
+          slot.age = 0;
+          slot.maxAge = 1.5;
+          slot.vx = (Math.random() - 0.5) * 0.4;
+          slot.vz = (Math.random() - 0.5) * 0.4;
+          slot.mesh.position.set(tp.x + tangent.x * 0.9, tp.y + 2.15, tp.z + tangent.z * 0.9);
+          slot.mesh.scale.setScalar(1);
+          (slot.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85;
+          slot.mesh.visible = true;
+        }
+      }
     }
-    for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
-      const sp = this.smokePuffs[i];
+    for (const sp of this.smokePuffs) {
+      if (!sp.active) continue;
+      if (reducedMotion) {
+        sp.active = false;
+        sp.mesh.visible = false;
+        continue;
+      }
       sp.age += dt;
       if (sp.age >= sp.maxAge) {
-        this.group.remove(sp.mesh);
-        sp.mesh.geometry.dispose();
-        (sp.mesh.material as THREE.Material).dispose();
-        this.smokePuffs.splice(i, 1);
+        sp.active = false;
+        sp.mesh.visible = false;
       } else {
         const k = sp.age / sp.maxAge;
         sp.mesh.position.y += dt * 1.8;
@@ -349,9 +374,11 @@ export class LivingIsland {
       const distToPlayer = v.group.position.distanceTo(playerPos);
       if (distToPlayer < 4.2) {
         v.group.lookAt(playerPos.x, v.group.position.y, playerPos.z);
-        v.group.position.y = getTerrainHeight(v.group.position.x, v.group.position.z) + Math.abs(Math.sin(elapsed * 5)) * 0.08;
+        const hop = reducedMotion ? 0 : Math.abs(Math.sin(elapsed * 5)) * 0.08;
+        v.group.position.y = getTerrainHeight(v.group.position.x, v.group.position.z) + hop;
         continue;
       }
+      if (reducedMotion) continue;
       if (v.pauseTimer > 0) {
         v.pauseTimer -= dt;
         continue;
@@ -370,6 +397,8 @@ export class LivingIsland {
         v.group.lookAt(target.x, v.group.position.y, target.z);
       }
     }
+
+    if (reducedMotion) return;
 
     // Butterflies
     for (const b of this.butterflies) {

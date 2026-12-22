@@ -48,6 +48,7 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   const wrap = h('aside', {
     class: 'world-drawer',
     role: 'dialog',
+    'aria-modal': 'true',
     'aria-label': 'Vestidor de personaje',
   });
 

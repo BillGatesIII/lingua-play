@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   checkClock,
+  DESTINATIONS,
   dragHourHand,
   dragMinuteHand,
   generateTrain,
@@ -12,19 +13,21 @@ import {
   TRAINS_PER_ROUND,
   TRAVELLERS,
   type ClockTime,
+  type Destination,
   type TrainChallenge,
 } from '../../games/station/logic';
 import { diagnoseClockMistake } from '../../shared/coach';
-import { mulberry32, pick } from '../../shared/rng';
+import { mulberry32, pick, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
 import { h } from '../../ui/dom';
 import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
-import { addInkOutline, createBlobShadow, createSignSprite, INK_COLOR, toonMat } from '../engine/toonMaterials';
+import { addInkOutline, createBlobShadow, createSignSprite, disposeObjectTree, INK_COLOR, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
   finishStationRound,
+  makeStationSeed,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -40,10 +43,11 @@ export class TrainStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 307) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x3077));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
+  private shiftDestinations: Destination[] = [];
   private challenge: TrainChallenge = generateTrain(this.rng, 0);
   private traveller: (typeof TRAVELLERS)[number] = TRAVELLERS[0];
   private clock: ClockTime = { hour: 12, minute: 0 };
@@ -195,6 +199,7 @@ export class TrainStation3D implements WorldGameStation {
     this.index = 0;
     this.done = false;
     this.earned = [];
+    this.shiftDestinations = shuffle(this.rng, DESTINATIONS).slice(0, TRAINS_PER_ROUND);
     ctx.onTrainPark?.();
     this.startTrain();
   }
@@ -207,14 +212,17 @@ export class TrainStation3D implements WorldGameStation {
   }
 
   private startTrain(): void {
-    this.challenge = generateTrain(this.rng, this.index);
+    this.challenge = generateTrain(this.rng, this.index, this.shiftDestinations[this.index]);
     this.traveller = pick(this.rng, TRAVELLERS);
     this.clock = pickStartClock(this.challenge);
     this.mistakes = 0;
     this.message = null;
     this.syncHands();
 
-    if (this.travellerBadge) this.travellerGroup.remove(this.travellerBadge);
+    if (this.travellerBadge) {
+      disposeObjectTree(this.travellerBadge);
+      this.travellerGroup.remove(this.travellerBadge);
+    }
     this.travellerBadge = createSignSprite(this.traveller.emoji, {
       bg: '#ffffff',
       width: 128,
@@ -337,6 +345,7 @@ export class TrainStation3D implements WorldGameStation {
             this.index = 0;
             this.done = false;
             this.earned = [];
+            this.shiftDestinations = shuffle(this.rng, DESTINATIONS).slice(0, TRAINS_PER_ROUND);
             this.startTrain();
           },
           onBreakChange: () => this.renderHud(),

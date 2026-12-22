@@ -3,13 +3,14 @@ import {
   caseBriefing,
   CASES_PER_ROUND,
   generateCase,
+  MYSTERIES,
   SNACKS,
   wrongAccusationAlibi,
   type CaseFile,
   type Suspect,
 } from '../../games/detective/logic';
 import { diagnoseDetectiveMistake } from '../../shared/coach';
-import { mulberry32 } from '../../shared/rng';
+import { mulberry32, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
@@ -18,7 +19,10 @@ import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createBlobShadow, createSignSprite, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -34,10 +38,11 @@ export class DetectiveStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 409) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x4099));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
+  private caseMysteries: (typeof MYSTERIES)[number][] = [];
   private caseFile: CaseFile = generateCase(this.rng, 0);
   private eliminated = new Set<string>();
   private selectedId: string | null = null;
@@ -89,6 +94,7 @@ export class DetectiveStation3D implements WorldGameStation {
     this.index = 0;
     this.done = false;
     this.earned = [];
+    this.caseMysteries = shuffle(this.rng, MYSTERIES).slice(0, CASES_PER_ROUND);
     this.startCase();
   }
 
@@ -98,7 +104,7 @@ export class DetectiveStation3D implements WorldGameStation {
   }
 
   private startCase(): void {
-    this.caseFile = generateCase(this.rng, this.index);
+    this.caseFile = generateCase(this.rng, this.index, this.caseMysteries[this.index]);
     this.eliminated.clear();
     this.selectedId = this.caseFile.suspects[0]?.id ?? null;
     this.mistakes = 0;
@@ -172,7 +178,7 @@ export class DetectiveStation3D implements WorldGameStation {
   }
 
   private rebuildLineup(): void {
-    while (this.lineupGroup.children.length > 0) this.lineupGroup.remove(this.lineupGroup.children[0]);
+    clearGroup(this.lineupGroup);
     this.suspectMeshes.clear();
 
     const list = this.caseFile.suspects;
@@ -253,6 +259,7 @@ export class DetectiveStation3D implements WorldGameStation {
             this.index = 0;
             this.done = false;
             this.earned = [];
+            this.caseMysteries = shuffle(this.rng, MYSTERIES).slice(0, CASES_PER_ROUND);
             this.startCase();
           },
           onBreakChange: () => this.renderHud(),
@@ -296,19 +303,17 @@ export class DetectiveStation3D implements WorldGameStation {
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     const hits = raycaster.intersectObjects([...this.suspectMeshes.values()], true);
     if (hits.length === 0) return null;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.suspectId) cur = cur.parent;
-    const s = this.caseFile.suspects.find((x) => x.id === cur?.userData.suspectId);
+    const suspectId = pickUserData<string>(hits[0].object, 'suspectId');
+    const s = this.caseFile.suspects.find((x) => x.id === suspectId);
     return s ? `${s.animal.emoji} ${s.name} #${s.badge} (clic para elegir)` : null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     const hits = raycaster.intersectObjects([...this.suspectMeshes.values()], true);
     if (hits.length === 0) return false;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && !cur.userData.suspectId) cur = cur.parent;
-    if (!cur?.userData.suspectId) return false;
-    this.selectOrToggle(String(cur.userData.suspectId));
+    const suspectId = pickUserData<string>(hits[0].object, 'suspectId');
+    if (!suspectId) return false;
+    this.selectOrToggle(suspectId);
     return true;
   }
 

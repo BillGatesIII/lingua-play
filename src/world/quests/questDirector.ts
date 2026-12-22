@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { COLORS, mix, type PotId } from '../../games/colors/logic';
-import { FLOWERS } from '../../games/garden/logic';
 import { syncGearUnlocks, updateProfile } from '../../shared/profile';
 import type { GearItem } from '../../shared/gear';
-import { mulberry32, pick } from '../../shared/rng';
+import { mulberry32 } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
-import { updateProgress, type Progress } from '../../shared/storage';
+import { loadProgress, type Progress } from '../../shared/storage';
 import { speakEnglish } from '../../shared/voice';
-import { getTerrainHeight } from '../engine/terrain';
+import { getTerrainHeight, LANDMARK_PADS } from '../engine/terrain';
 import { addInkOutline, createCanvasBadgeTexture, createSignSprite, disposeObjectTree, toonMat } from '../engine/toonMaterials';
 import type { Interactable } from '../engine/inputController';
 import type { RoamingVillager } from '../entities/livingIsland';
@@ -18,11 +17,12 @@ export interface QuestDirectorCallbacks {
   onQuestChanged(quest: DynamicQuest | null): void;
   onQuestCompleted(message: string, newGear: GearItem[], progress: Progress): void;
   onCarryChanged(carrying: boolean): void;
+  onPropsCleared?(): void;
 }
 
 export class QuestDirector {
   readonly group = new THREE.Group();
-  private readonly rng = mulberry32((Date.now() + 997) & 0xffff);
+  private readonly rng = mulberry32((Date.now() ^ 0x9973) >>> 0);
   private readonly villagers: RoamingVillager[];
   private readonly callbacks: QuestDirectorCallbacks;
 
@@ -65,6 +65,7 @@ export class QuestDirector {
 
   private clearProps(): void {
     this.interactables = [];
+    this.callbacks.onPropsCleared?.();
     for (const child of [...this.group.children]) {
       if (child === this.beaconMesh) continue;
       disposeObjectTree(child);
@@ -92,7 +93,7 @@ export class QuestDirector {
     this.callbacks.onQuestChanged(this.activeQuest);
   }
 
-  private completeQuest(bonusEmoji: string, msgEs: string, msgEn: string): void {
+  private completeQuest(msgEs: string, msgEn: string): void {
     this.clearProps();
     this.beaconMesh.visible = false;
     this.callbacks.onCarryChanged(false);
@@ -102,11 +103,7 @@ export class QuestDirector {
     updateProfile((p) => {
       p.questsCompleted += 1;
     });
-    const updated = updateProgress((p) => {
-      if (!p.garden.flowers.includes(bonusEmoji) && (FLOWERS as readonly string[]).includes(bonusEmoji)) {
-        p.garden.flowers.push(bonusEmoji);
-      }
-    });
+    const updated = loadProgress();
     const newGear = syncGearUnlocks(updated);
     this.activeQuest = null;
     this.cooldownTimer = 3.2;
@@ -135,9 +132,9 @@ export class QuestDirector {
         label: `Recoger ${q.qty} ${q.productName.es} ${q.productEmoji}`,
         object: crate,
         radius: 3.4,
-        getPosition: () => crate.position.clone(),
+        getPosition: (out) => (out ? out.copy(crate.position) : crate.position.clone()),
         onInteract: () => {
-          if (this.deliveryPickedUp) return;
+          if (this.activeQuest?.id !== q.id || this.deliveryPickedUp) return;
           this.deliveryPickedUp = true;
           crate.visible = false;
           this.callbacks.onCarryChanged(true);
@@ -165,12 +162,14 @@ export class QuestDirector {
         label: '⛏️ ¡Cavar tesoro!',
         object: xSpot,
         radius: 3.6,
-        getPosition: () => xSpot.position.clone(),
-        onInteract: () => this.completeQuest(
-          pick(this.rng, FLOWERS),
-          `🎉 ¡Tesoro encontrado: ${q.rewardEmoji}!`,
-          'You found the hidden island treasure!',
-        ),
+        getPosition: (out) => (out ? out.copy(xSpot.position) : xSpot.position.clone()),
+        onInteract: () => {
+          if (this.activeQuest?.id !== q.id) return;
+          this.completeQuest(
+            `🎉 ¡Tesoro encontrado: ${q.rewardEmoji}! (+1 misión)`,
+            'You found the hidden island treasure!',
+          );
+        },
       });
     } else if (q.kind === 'wild-chameleon') {
       const y = getTerrainHeight(q.spot.x, q.spot.z);
@@ -198,8 +197,9 @@ export class QuestDirector {
           label: `${COLORS[potId].emoji} ${COLORS[potId].name.es}`,
           object: pot,
           radius: 3.8,
-          getPosition: () => pot.position.clone(),
+          getPosition: (out) => (out ? out.copy(pot.position) : pot.position.clone()),
           onInteract: () => {
+            if (this.activeQuest?.id !== q.id) return;
             if (!this.wildBowl.includes(potId)) this.wildBowl.push(potId);
             const mixed = mix(this.wildBowl);
             if (mixed) chamMat.color.set(COLORS[mixed].hex);
@@ -207,8 +207,7 @@ export class QuestDirector {
             speakEnglish(COLORS[potId].name.en, { mode: 'click' });
             if (mixed === q.targetColor) {
               this.completeQuest(
-                pick(this.rng, FLOWERS),
-                `🎨 ¡Camaleón ${COLORS[q.targetColor].name.es} listo!`,
+                `🎨 ¡Camaleón ${COLORS[q.targetColor].name.es} listo! (+1 misión)`,
                 `Lovely ${COLORS[q.targetColor].name.en}! Quest complete!`,
               );
             } else if (this.wildBowl.length >= 2) {
@@ -249,12 +248,12 @@ export class QuestDirector {
           label: `Piedra ${choice}`,
           object: stone,
           radius: 3.8,
-          getPosition: () => stone.position.clone(),
+          getPosition: (out) => (out ? out.copy(stone.position) : stone.position.clone()),
           onInteract: () => {
+            if (this.activeQuest?.id !== q.id) return;
             if (choice === q.answer) {
               this.completeQuest(
-                pick(this.rng, FLOWERS),
-                `🌟 ¡Número ${choice}! ¡Piedras activadas!`,
+                `🌟 ¡Número ${choice}! ¡Piedras activadas! (+1 misión)`,
                 'Well done! Stepping stone puzzle solved!',
               );
             } else {
@@ -295,8 +294,9 @@ export class QuestDirector {
           label: `Letra ${letter}`,
           object: orb,
           radius: 3.6,
-          getPosition: () => orb.position.clone(),
+          getPosition: (out) => (out ? out.copy(orb.position) : orb.position.clone()),
           onInteract: () => {
+            if (this.activeQuest?.id !== q.id) return;
             const expected = q.wordAnswer[this.signProgress.length];
             if (letter === expected) {
               this.signProgress += letter;
@@ -306,8 +306,7 @@ export class QuestDirector {
               speakEnglish(letter, { mode: 'click' });
               if (this.signProgress === q.wordAnswer) {
                 this.completeQuest(
-                  pick(this.rng, FLOWERS),
-                  `🎉 ¡Escribiste ${q.wordAnswer} (${q.wordEnglish})!`,
+                  `🎉 ¡Escribiste ${q.wordAnswer} (${q.wordEnglish})! (+1 misión)`,
                   `Brilliant! ${q.wordEnglish}!`,
                 );
               }
@@ -319,10 +318,8 @@ export class QuestDirector {
         });
       });
     } else if (q.kind === 'village-mystery') {
-      const targetV = this.villagers.find((v) => v.id === q.targetVillagerId);
-      if (targetV) {
-        this.beaconTarget.copy(targetV.group.position).add(new THREE.Vector3(0, 3.3, 0));
-      }
+      // Point toward the plaza area rather than revealing the exact culprit villager.
+      this.beaconTarget.set(LANDMARK_PADS.plaza.x, LANDMARK_PADS.plaza.height + 3.4, LANDMARK_PADS.plaza.z);
     }
   }
 
@@ -333,8 +330,7 @@ export class QuestDirector {
 
     if (q.kind === 'delivery' && this.deliveryPickedUp && villager.id === q.recipientVillagerId) {
       this.completeQuest(
-        pick(this.rng, FLOWERS),
-        `🎁 ¡Entregado a ${villager.name}! ¡Gracias!`,
+        `🎁 ¡Entregado a ${villager.name}! ¡Gracias! (+1 misión)`,
         `Thank you for delivering to ${villager.name}!`,
       );
       return true;
@@ -343,8 +339,7 @@ export class QuestDirector {
     if (q.kind === 'village-mystery') {
       if (villager.id === q.targetVillagerId) {
         this.completeQuest(
-          pick(this.rng, FLOWERS),
-          `🔎 ¡Exacto! Era ${villager.name} ${villager.emoji}.`,
+          `🔎 ¡Exacto! Era ${villager.name} ${villager.emoji}. (+1 misión)`,
           `Case closed! It was ${villager.name}!`,
         );
         return true;
@@ -367,9 +362,7 @@ export class QuestDirector {
     }
 
     if (this.activeQuest.kind === 'village-mystery') {
-      const targetId = this.activeQuest.targetVillagerId;
-      const v = this.villagers.find((x) => x.id === targetId);
-      if (v) this.beaconTarget.copy(v.group.position).add(new THREE.Vector3(0, 3.4, 0));
+      this.beaconTarget.set(LANDMARK_PADS.plaza.x, LANDMARK_PADS.plaza.height + 3.4, LANDMARK_PADS.plaza.z);
     } else if (this.activeQuest.kind === 'delivery' && this.deliveryPickedUp) {
       const recipientId = this.activeQuest.recipientVillagerId;
       const v = this.villagers.find((x) => x.id === recipientId);

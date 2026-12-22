@@ -16,7 +16,7 @@ import {
   type Pos,
 } from '../../games/compass/logic';
 import { diagnoseDigMistake } from '../../shared/coach';
-import { mulberry32, pick } from '../../shared/rng';
+import { mulberry32, pick, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
@@ -25,7 +25,9 @@ import { LANDMARK_PADS, WATER_Y, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createCanvasBadgeTexture, createSignSprite, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -43,10 +45,11 @@ export class CompassStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 71) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x4711));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
+  private roundTreasures: string[] = [];
   private level: Level = generateLevel(this.rng, 0);
   private boatPos: Pos = { x: 1, y: 1 };
   private stepsLeft = 5;
@@ -167,6 +170,7 @@ export class CompassStation3D implements WorldGameStation {
     this.index = 0;
     this.done = false;
     this.earned = [];
+    this.roundTreasures = shuffle(this.rng, TREASURES).slice(0, VOYAGE_LENGTH);
     this.startLevel();
   }
 
@@ -194,10 +198,22 @@ export class CompassStation3D implements WorldGameStation {
     this.renderHud();
   }
 
+  private restart(): void {
+    if (this.done) return;
+    this.boatPos = { ...this.level.start };
+    this.stepsLeft = this.level.budget;
+    this.prevDist = null;
+    this.windTaken = false;
+    this.message = null;
+    this.boatTargetWorld.copy(this.gridToLocal(this.boatPos));
+    this.rebuildProps();
+    this.highlightAdjacent();
+    playSfx('remove');
+    this.renderHud();
+  }
+
   private rebuildProps(): void {
-    while (this.propsGroup.children.length > 0) {
-      this.propsGroup.remove(this.propsGroup.children[0]);
-    }
+    clearGroup(this.propsGroup);
     for (const r of this.level.rocks) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.92, 0), toonMat(0x6c6589));
       rock.position.copy(this.gridToLocal(r)).add(new THREE.Vector3(0, 0.25, 0));
@@ -292,7 +308,7 @@ export class CompassStation3D implements WorldGameStation {
     const dist = distance(this.boatPos, this.level.target);
     if (dist === 0) {
       playSfx('levelUp');
-      const treasure = TREASURES[(this.index + Math.floor(this.rng() * TREASURES.length)) % TREASURES.length];
+      const treasure = this.roundTreasures[this.index] ?? TREASURES[this.index % TREASURES.length];
       this.earned.push(treasure);
       awardStationReward(this.ctx, (p) => {
         p.compass.found += 1;
@@ -340,6 +356,7 @@ export class CompassStation3D implements WorldGameStation {
             this.index = 0;
             this.done = false;
             this.earned = [];
+            this.roundTreasures = shuffle(this.rng, TREASURES).slice(0, VOYAGE_LENGTH);
             this.startLevel();
           },
           onBreakChange: () => this.renderHud(),
@@ -366,6 +383,7 @@ export class CompassStation3D implements WorldGameStation {
         Button('⬅️ O', { variant: 'ghost', onClick: () => this.sail('W') }),
         Button('⬇️ S', { variant: 'ghost', onClick: () => this.sail('S') }),
         Button('➡️ E', { variant: 'ghost', onClick: () => this.sail('E') }),
+        Button('⚓ Volver al puerto', { variant: 'ghost', onClick: () => this.restart() }),
         Button('⛏️ ¡Cavar aquí!', { variant: 'primary', large: true, onClick: () => this.dig() }),
       ],
       onExit: () => ctx.exitStation(),

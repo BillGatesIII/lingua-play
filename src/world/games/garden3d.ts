@@ -8,7 +8,7 @@ import {
   type PatternPuzzle,
 } from '../../games/garden/logic';
 import { diagnosePatternMistake } from '../../shared/coach';
-import { mulberry32 } from '../../shared/rng';
+import { mulberry32, shuffle } from '../../shared/rng';
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
@@ -17,7 +17,10 @@ import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createBlobShadow, createCanvasBadgeTexture, createSignSprite, toonMat } from '../engine/toonMaterials';
 import {
   awardStationReward,
+  clearGroup,
   finishStationRound,
+  makeStationSeed,
+  pickUserData,
   renderStationHud,
   type StationContext,
   type WorldGameStation,
@@ -33,10 +36,11 @@ export class GardenStation3D implements WorldGameStation {
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
 
-  private readonly rng = mulberry32((Date.now() + 613) & 0xffff);
+  private readonly rng = mulberry32(makeStationSeed(0x6133));
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
+  private roundFlowers: string[] = [];
   private puzzle: PatternPuzzle = generatePattern(this.rng, 0);
   private done = false;
   private earned: string[] = [];
@@ -87,6 +91,7 @@ export class GardenStation3D implements WorldGameStation {
     this.index = 0;
     this.done = false;
     this.earned = [];
+    this.roundFlowers = shuffle(this.rng, FLOWERS).slice(0, GARDEN_LENGTH);
     this.startPattern();
   }
 
@@ -106,7 +111,7 @@ export class GardenStation3D implements WorldGameStation {
   }
 
   private rebuildBeds(): void {
-    while (this.bedsGroup.children.length > 0) this.bedsGroup.remove(this.bedsGroup.children[0]);
+    clearGroup(this.bedsGroup);
     const count = this.puzzle.slots.length;
     const spacing = count >= 5 ? 1.8 : 2.25;
     const flowerColors = [0xff6b6b, 0xffd23f, 0xff9ecb, 0x5b3df5, 0x2f9e44];
@@ -155,7 +160,7 @@ export class GardenStation3D implements WorldGameStation {
   }
 
   private rebuildPackets(): void {
-    while (this.packetsGroup.children.length > 0) this.packetsGroup.remove(this.packetsGroup.children[0]);
+    clearGroup(this.packetsGroup);
     this.packetMeshes.clear();
 
     this.puzzle.choices.forEach((choice, idx) => {
@@ -192,7 +197,7 @@ export class GardenStation3D implements WorldGameStation {
     if (this.done || !this.ctx) return;
     if (isPatternSolved(this.puzzle, val)) {
       playSfx('levelUp');
-      const flower = FLOWERS[(this.index + Math.floor(this.rng() * FLOWERS.length)) % FLOWERS.length];
+      const flower = this.roundFlowers[this.index] ?? FLOWERS[this.index % FLOWERS.length];
       this.earned.push(flower);
       awardStationReward(this.ctx, (p) => {
         p.garden.planted += 1;
@@ -237,6 +242,7 @@ export class GardenStation3D implements WorldGameStation {
             this.index = 0;
             this.done = false;
             this.earned = [];
+            this.roundFlowers = shuffle(this.rng, FLOWERS).slice(0, GARDEN_LENGTH);
             this.startPattern();
           },
           onBreakChange: () => this.renderHud(),
@@ -271,18 +277,16 @@ export class GardenStation3D implements WorldGameStation {
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     const hits = raycaster.intersectObjects([...this.packetMeshes.values()], true);
     if (hits.length === 0) return null;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && cur.userData.choice === undefined) cur = cur.parent;
-    return cur?.userData.choice !== undefined ? `🌱 Semillas: ${cur.userData.choice}` : null;
+    const choice = pickUserData<number>(hits[0].object, 'choice');
+    return choice !== undefined ? `🌱 Semillas: ${choice}` : null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     const hits = raycaster.intersectObjects([...this.packetMeshes.values()], true);
     if (hits.length === 0) return false;
-    let cur: THREE.Object3D | null = hits[0].object;
-    while (cur && cur.userData.choice === undefined) cur = cur.parent;
-    if (cur?.userData.choice === undefined) return false;
-    this.choose(Number(cur.userData.choice));
+    const choice = pickUserData<number>(hits[0].object, 'choice');
+    if (choice === undefined) return false;
+    this.choose(choice);
     return true;
   }
 
