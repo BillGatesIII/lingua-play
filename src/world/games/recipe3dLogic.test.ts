@@ -202,6 +202,16 @@ describe('checkKitchenPot', () => {
     }
   });
 
+  it('uses "The" for singular countable extra ingredients in English', () => {
+    const recipe = makeFixedRecipe();
+    const res = checkKitchenPot(recipe, { banana: 8, lemon: 2, egg: 4 }, 'stir');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.reason.es).toContain('El huevo no va en');
+      expect(res.reason.en).toContain('The egg is not in');
+    }
+  });
+
   it('ignores zero-quantity entries as not in the pot', () => {
     const recipe = makeFixedRecipe();
     expect(checkKitchenPot(recipe, { banana: 8, lemon: 2, cheese: 0 }, 'stir')).toEqual({ ok: true });

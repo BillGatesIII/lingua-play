@@ -220,7 +220,7 @@ export class TreehouseBase {
 
     // Key world-space positions for climbing, sliding, standing, and lookout framing
     this.deckStandPos = new THREE.Vector3(pad.x, this.deckY, pad.z + 0.95);
-    this.ladderBottomPos = new THREE.Vector3(pad.x, pad.height, pad.z + 2.55);
+    this.ladderBottomPos = new THREE.Vector3(pad.x, pad.height, pad.z + 3.2);
     this.slideTopPos = new THREE.Vector3(pad.x + 1.9, this.deckY, pad.z + 1.15);
     this.slideBottomPos = new THREE.Vector3(pad.x + 2.4, pad.height, pad.z + 5.15);
     this.lookoutCameraPos = new THREE.Vector3(pad.x - 1.1, pad.height + 6.3, pad.z + 9.4);

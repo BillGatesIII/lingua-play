@@ -630,6 +630,11 @@ export class ColorsStation3D implements WorldGameStation {
     this.active = false;
     this.ctx = null;
     this.banner.visible = true;
+    this.bowl = [];
+    this.syncPaintVisuals();
+    this.potGroups.forEach((g) => {
+      g.position.y = 0;
+    });
     this.resetAnimState();
   }
 
@@ -891,7 +896,7 @@ export class ColorsStation3D implements WorldGameStation {
     this.chameleonGroup.scale.setScalar(this.hoverScale);
 
     // Floating 3D paintbrush beside the cauldron & sweep animation on paint
-    const showBrush = (this.bowl.length > 0 || this.paintAnimTimer > 0) && !this.done;
+    const showBrush = this.active && (this.bowl.length > 0 || this.paintAnimTimer > 0) && !this.done;
     this.brushGroup.visible = showBrush;
     if (this.paintAnimTimer > 0) {
       this.paintAnimTimer = Math.max(0, this.paintAnimTimer - dt);
@@ -914,7 +919,7 @@ export class ColorsStation3D implements WorldGameStation {
 
     // Active paint pots bob up gently
     this.potGroups.forEach((g, potId) => {
-      const active = this.bowl.includes(potId);
+      const active = this.active && this.bowl.includes(potId);
       g.position.y = active ? 0.28 + Math.sin(this.animTime * 5) * 0.06 : 0;
     });
   }

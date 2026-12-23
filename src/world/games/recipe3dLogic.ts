@@ -325,12 +325,16 @@ export function checkKitchenPot(
       const verbNoEs = ing?.plural ? 'no van' : 'no va';
       const beEn = ing?.plural ? 'are not in' : 'is not in';
       const subjectEs = ing ? `${artEs} ${nameEs}` : nameEs.charAt(0).toUpperCase() + nameEs.slice(1);
+      const isUncountableEn = Boolean(ing && getForms(ing).uncountableEn);
+      const subjectEn = ing && !ing.plural && !isUncountableEn
+        ? `The ${nameEn}`
+        : nameEn.charAt(0).toUpperCase() + nameEn.slice(1);
       return {
         ok: false,
         reason: choose([
           {
             es: `${emoji} ¡Uy! ${subjectEs} ${verbNoEs} en ${dishPhrase(recipe.dish, 'es')}. Usa ↩️ Quitar o 🫧 Vaciar.`,
-            en: `${emoji} Oops! ${nameEn.charAt(0).toUpperCase() + nameEn.slice(1)} ${beEn} ${dishPhrase(recipe.dish, 'en')}.`,
+            en: `${emoji} Oops! ${subjectEn} ${beEn} ${dishPhrase(recipe.dish, 'en')}.`,
           },
           {
             es: `😜 ¡Vaya mezcla! Quitamos ${nameEs} de la olla.`,

@@ -347,7 +347,7 @@ export const worldPage: Page = (ctx) => {
         hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
       },
       onSpin: (delta) => {
-        playerYaw += delta;
+        playerYaw = THREE.MathUtils.euclideanModulo(playerYaw + delta + Math.PI, Math.PI * 2) - Math.PI;
         avatar.root.rotation.y = playerYaw;
       },
       onClose: () => closeModal(),
@@ -489,7 +489,7 @@ export const worldPage: Page = (ctx) => {
       treehouseState = 'ground';
       camCtrl.clearFocusTarget();
       playerPos.x = Math.min(playerPos.x, LANDMARK_PADS.treehouse.x + 0.6);
-      playerPos.z = Math.max(playerPos.z, LANDMARK_PADS.treehouse.z + 2.35);
+      playerPos.z = Math.max(playerPos.z, LANDMARK_PADS.treehouse.z + 3.1);
       playerVelY = 6.2;
       isGrounded = false;
       playSfx('surprise');
@@ -714,11 +714,12 @@ export const worldPage: Page = (ctx) => {
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
+    const scope = modalRoot.querySelector('[role="dialog"]') ?? modalRoot;
     const active = document.activeElement;
-    if (e.shiftKey && (active === first || !modalRoot.contains(active))) {
+    if (e.shiftKey && (active === first || !scope.contains(active))) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && (active === last || !modalRoot.contains(active))) {
+    } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -828,7 +829,7 @@ export const worldPage: Page = (ctx) => {
           playerPos.x = Math.max(treehouse.deckMinX, Math.min(treehouse.deckMaxX, playerPos.x + kb.x * deckSpeed * dt));
           playerPos.z = Math.max(treehouse.deckMinZ, Math.min(treehouse.deckMaxZ, playerPos.z + kb.z * deckSpeed * dt));
           const desiredYaw = Math.atan2(kb.x, kb.z);
-          const diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const diff = THREE.MathUtils.euclideanModulo(desiredYaw - playerYaw + Math.PI, Math.PI * 2) - Math.PI;
           playerYaw += diff * Math.min(1, dt * 12);
           moving = true;
         }
@@ -874,7 +875,7 @@ export const worldPage: Page = (ctx) => {
           playerPos.x = resolved.x;
           playerPos.z = resolved.z;
           const desiredYaw = Math.atan2(vx, vz);
-          let diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const diff = THREE.MathUtils.euclideanModulo(desiredYaw - playerYaw + Math.PI, Math.PI * 2) - Math.PI;
           playerYaw += diff * Math.min(1, dt * 12);
         }
 

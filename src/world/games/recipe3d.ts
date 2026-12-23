@@ -20,6 +20,7 @@ import {
   createCanvasBadgeTexture,
   createSignSprite,
   disposeObjectTree,
+  drawBadgeToCanvas,
   toonMat,
 } from '../engine/toonMaterials';
 import {
@@ -168,6 +169,8 @@ export class RecipeStation3D implements WorldGameStation {
   private readonly potLiquid: THREE.Mesh;
   private readonly potLiquidMat = toonMat(0xd7ebff, { transparent: true, opacity: 0.94 });
   private readonly potBitsGroup = new THREE.Group();
+  private readonly potBadgeCanvas: HTMLCanvasElement;
+  private readonly potBadgeTex: THREE.CanvasTexture;
   private readonly potBadgeSprite: THREE.Sprite;
   private readonly flyingGroup = new THREE.Group();
 
@@ -326,9 +329,15 @@ export class RecipeStation3D implements WorldGameStation {
     potHit.position.y = 0.92;
     potHit.userData.stationPart = 'pot';
 
+    this.potBadgeCanvas = document.createElement('canvas');
+    drawBadgeToCanvas(this.potBadgeCanvas, '🍲 0', { bg: '#fffaf0', fg: '#1f1b3d', width: 260, height: 84, fontSize: 38 });
+    this.potBadgeTex = new THREE.CanvasTexture(this.potBadgeCanvas);
+    this.potBadgeTex.colorSpace = THREE.SRGBColorSpace;
+    this.potBadgeTex.needsUpdate = true;
+
     this.potBadgeSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
-        map: createCanvasBadgeTexture('🍲 0', { bg: '#fffaf0', width: 260, height: 84, fontSize: 38 }),
+        map: this.potBadgeTex,
         transparent: true,
         depthWrite: false,
       }),
@@ -362,6 +371,9 @@ export class RecipeStation3D implements WorldGameStation {
     this.active = false;
     this.banner.visible = true;
     this.ctx = null;
+    this.selectedIngId = null;
+    this.boardQuarters = 4;
+    this.rebuildPortion();
     this.clearFlyingSlices();
   }
 
@@ -528,16 +540,14 @@ export class RecipeStation3D implements WorldGameStation {
       .map((ing) => `${ing.emoji}${quartersBadge(this.pot[ing.id])}`)
       .join(' ');
     const badgeText = summary ? `🍲 ${summary}` : '🍲 0';
-    const nextTex = createCanvasBadgeTexture(badgeText, {
+    drawBadgeToCanvas(this.potBadgeCanvas, badgeText, {
       bg: '#fffaf0',
       fg: '#1f1b3d',
       width: 260,
       height: 84,
       fontSize: summary.length > 10 ? 30 : 38,
     });
-    const mat = this.potBadgeSprite.material;
-    mat.map = nextTex;
-    mat.needsUpdate = true;
+    this.potBadgeTex.needsUpdate = true;
   }
 
   private selectIngredient(id: string): void {

@@ -60,10 +60,12 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     onClick: () => {
       playSfx('pop');
       opts.onSpin(-0.65);
+      spinLeftBtn.blur();
     },
   });
   spinLeftBtn.setAttribute('tabindex', '-1');
   spinLeftBtn.setAttribute('aria-hidden', 'true');
+  spinLeftBtn.addEventListener('mousedown', (e) => e.preventDefault());
 
   const spinRightBtn = Button('⟳', {
     variant: 'secondary',
@@ -72,10 +74,12 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     onClick: () => {
       playSfx('pop');
       opts.onSpin(0.65);
+      spinRightBtn.blur();
     },
   });
   spinRightBtn.setAttribute('tabindex', '-1');
   spinRightBtn.setAttribute('aria-hidden', 'true');
+  spinRightBtn.addEventListener('mousedown', (e) => e.preventDefault());
 
   const spinBar = h(
     'div',

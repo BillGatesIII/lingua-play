@@ -92,6 +92,65 @@ export interface BadgeTextureOptions {
   shape?: 'pill' | 'circle' | 'rect';
 }
 
+/** Draws a crisp pill, rounded-rect, or circle badge onto an existing canvas. */
+export function drawBadgeToCanvas(
+  canvas: HTMLCanvasElement,
+  text: string,
+  opts: BadgeTextureOptions = {},
+): void {
+  const bg = opts.bg ?? '#ffffff';
+  const fg = opts.fg ?? INK_HEX;
+  const border = opts.border ?? INK_HEX;
+  const width = opts.width ?? 256;
+  const height = opts.height ?? 128;
+  const shape = opts.shape ?? 'pill';
+  const fontSize = opts.fontSize ?? Math.floor(height * 0.56);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, width, height);
+  const pad = Math.max(6, Math.round(Math.min(width, height) * 0.06));
+  const lw = Math.max(6, Math.round(Math.min(width, height) * 0.05));
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = lw;
+
+  if (shape === 'circle') {
+    const r = Math.min(width, height) / 2 - pad;
+    ctx.beginPath();
+    ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    const r = opts.radius ?? (shape === 'pill' ? height / 2 - pad : Math.min(width, height) * 0.16);
+    const x = pad;
+    const y = pad;
+    const w = width - pad * 2;
+    const h = height - pad * 2;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${fontSize}px 'Nunito', 'Segoe UI', 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif`;
+  ctx.fillText(text, width / 2, height / 2 + fontSize * 0.04, width - pad * 3.5);
+}
+
 /** Offscreen CanvasTexture for signs, numbers, emojis, station banners, and letter tiles. */
 export function createCanvasBadgeTexture(
   text: string,
@@ -109,50 +168,7 @@ export function createCanvasBadgeTexture(
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, width, height);
-    const pad = Math.max(6, Math.round(Math.min(width, height) * 0.06));
-    const lw = Math.max(6, Math.round(Math.min(width, height) * 0.05));
-    ctx.fillStyle = bg;
-    ctx.strokeStyle = border;
-    ctx.lineWidth = lw;
-
-    if (shape === 'circle') {
-      const r = Math.min(width, height) / 2 - pad;
-      ctx.beginPath();
-      ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      const r = opts.radius ?? (shape === 'pill' ? height / 2 - pad : Math.min(width, height) * 0.16);
-      const x = pad;
-      const y = pad;
-      const w = width - pad * 2;
-      const h = height - pad * 2;
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = fg;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `900 ${fontSize}px 'Nunito', 'Segoe UI', 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif`;
-    ctx.fillText(text, width / 2, height / 2 + fontSize * 0.04, width - pad * 3.5);
-  }
+  drawBadgeToCanvas(canvas, text, { bg, fg, border, width, height, shape, fontSize, radius: opts.radius });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -237,6 +253,9 @@ export function disposeObjectTree(root: THREE.Object3D): void {
       }
     } else if (obj instanceof THREE.Sprite) {
       if (obj.material && !obj.material.userData?.shared && !disposedMats.has(obj.material)) {
+        if (obj.material.map && obj.material.map !== blobShadowTexture && !badgeTextureSet.has(obj.material.map)) {
+          obj.material.map.dispose();
+        }
         obj.material.dispose();
         disposedMats.add(obj.material);
       }
