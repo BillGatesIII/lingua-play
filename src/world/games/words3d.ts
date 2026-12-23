@@ -52,6 +52,7 @@ export class WordsStation3D implements WorldGameStation {
   private mistakes = 0;
 
   private readonly tilesGroup = new THREE.Group();
+  private readonly banner: THREE.Sprite;
   private readonly slotsGroup = new THREE.Group();
   private readonly tileMeshes = new Map<number, THREE.Group>();
   private readonly sharedSlotGeo = markShared(new THREE.BoxGeometry(1, 0.35, 1.05));
@@ -86,7 +87,7 @@ export class WordsStation3D implements WorldGameStation {
     owl.position.set(-2.5, 4.0, -2.4);
     this.group.add(owl);
 
-    const banner = createSignSprite('🔤 Torre del Búho', {
+    this.banner = createSignSprite('🔤 Torre del Búho', {
       bg: '#bdeff7',
       fg: '#0e7490',
       width: 340,
@@ -94,8 +95,8 @@ export class WordsStation3D implements WorldGameStation {
       fontSize: 34,
       worldWidth: 4.4,
     });
-    banner.position.set(0, 6.8, -2.5);
-    this.group.add(banner);
+    this.banner.position.set(0, 6.8, -2.5);
+    this.group.add(this.banner);
 
     this.group.add(this.slotsGroup, this.tilesGroup);
     collisions.addCircle(pad.x, pad.z - 3.2, 3.0);
@@ -104,6 +105,7 @@ export class WordsStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.index = 0;
     this.done = false;
     this.earned = [];
@@ -113,6 +115,7 @@ export class WordsStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.ctx = null;
   }
 
@@ -135,7 +138,7 @@ export class WordsStation3D implements WorldGameStation {
       fontSize: 92,
       worldWidth: 1.9,
     });
-    this.pictureSprite.position.set(0, 2.35, -1.35);
+    this.pictureSprite.position.set(0, 1.85, -1.35);
     this.group.add(this.pictureSprite);
 
     this.rebuildSlots();
@@ -266,6 +269,8 @@ export class WordsStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🔤 Torre del Búho',
         noun: 'Palabra',
+        stationId: this.id,
+        earned: this.earned,
         index: WORD_ROUND_LENGTH,
         total: WORD_ROUND_LENGTH,
         onExit: () => ctx.exitStation(),
@@ -293,6 +298,8 @@ export class WordsStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🔤 Torre del Búho',
       noun: 'Palabra',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: WORD_ROUND_LENGTH,
       bubble: {
@@ -318,6 +325,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
+    if (!this.active || this.done) return null;
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return null;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');
@@ -326,6 +334,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
+    if (!this.active || this.done) return false;
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return false;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');
@@ -335,6 +344,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   onKeyDown(e: KeyboardEvent): boolean {
+    if (!this.active || this.done) return false;
     if (e.key === 'Backspace') { this.backspace(); return true; }
     if (e.key === 'Enter') { this.check(); return true; }
     if (e.key.length === 1) {
@@ -351,7 +361,7 @@ export class WordsStation3D implements WorldGameStation {
   update(dt: number): void {
     this.animTime += dt;
     if (this.pictureSprite) {
-      this.pictureSprite.position.y = 2.35 + Math.sin(this.animTime * 2.4) * 0.14;
+      this.pictureSprite.position.y = 1.85 + Math.sin(this.animTime * 2.4) * 0.14;
     }
   }
 }

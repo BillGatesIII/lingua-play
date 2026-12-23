@@ -24,6 +24,7 @@ export interface InputCallbacks {
   onStationPointerClick(raycaster: THREE.Raycaster): boolean;
   onStationPointerMove(raycaster: THREE.Raycaster): string | null;
   onStationPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean;
+  onStationPointerCursor?(raycaster: THREE.Raycaster): string | null;
   isStationActive(): boolean;
   isModalOpen(): boolean;
 }
@@ -40,6 +41,9 @@ export class InputController {
   private keys = new Set<string>();
   private rightDragging = false;
   private rightPointerId: number | null = null;
+  private modOrbitDragging = false;
+  private modOrbitPointerId: number | null = null;
+  private modOrbitDragged = false;
   private activePointerId: number | null = null;
   private stationDragging = false;
   private downX = 0;
@@ -120,6 +124,24 @@ export class InputController {
     return null;
   }
 
+  private safeSetPointerCapture(pointerId: number): void {
+    try {
+      this.canvas.setPointerCapture?.(pointerId);
+    } catch {
+      // Ignore capture errors when pointer is no longer active
+    }
+  }
+
+  private safeReleasePointerCapture(pointerId: number): void {
+    try {
+      if (!this.canvas.hasPointerCapture || this.canvas.hasPointerCapture(pointerId)) {
+        this.canvas.releasePointerCapture?.(pointerId);
+      }
+    } catch {
+      // Ignore capture release errors
+    }
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
     this.downX = e.clientX;
     this.downY = e.clientY;
@@ -133,12 +155,28 @@ export class InputController {
       return;
     }
 
+    if (
+      e.button === 0 &&
+      (e.ctrlKey || e.shiftKey) &&
+      !this.callbacks.isStationActive() &&
+      !this.callbacks.isModalOpen()
+    ) {
+      e.preventDefault();
+      this.modOrbitDragging = true;
+      this.modOrbitPointerId = e.pointerId;
+      this.modOrbitDragged = false;
+      this.canvas.style.cursor = 'grabbing';
+      this.callbacks.onHoverChange(null, e.clientX, e.clientY);
+      this.safeSetPointerCapture(e.pointerId);
+      return;
+    }
+
     this.activePointerId = e.pointerId;
     if (this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
       this.updateRay(e.clientX, e.clientY);
       if (this.callbacks.onStationPointerDrag(this.raycaster, 'start')) {
         this.stationDragging = true;
-        this.canvas.setPointerCapture?.(e.pointerId);
+        this.safeSetPointerCapture(e.pointerId);
       }
     }
   };
@@ -153,15 +191,38 @@ export class InputController {
       return;
     }
 
-    this.movedDist += Math.hypot(e.clientX - this.lastX, e.clientY - this.lastY) * 0.25;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
-
     if (this.callbacks.isModalOpen()) {
+      if (this.modOrbitDragging) {
+        const capId = this.modOrbitPointerId;
+        this.modOrbitDragging = false;
+        this.modOrbitPointerId = null;
+        this.modOrbitDragged = false;
+        if (capId !== null) this.safeReleasePointerCapture(capId);
+      }
       this.callbacks.onHoverChange(null, e.clientX, e.clientY);
       this.canvas.style.cursor = 'default';
       return;
     }
+
+    if (this.modOrbitDragging) {
+      if (this.modOrbitPointerId !== null && e.pointerId !== this.modOrbitPointerId) return;
+      const dx = e.clientX - this.lastX;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) >= 6) {
+        this.modOrbitDragged = true;
+      }
+      if (!this.callbacks.isStationActive()) {
+        this.callbacks.onOrbitDelta(-dx * 0.0085);
+      }
+      this.callbacks.onHoverChange(null, e.clientX, e.clientY);
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    this.movedDist += Math.hypot(e.clientX - this.lastX, e.clientY - this.lastY) * 0.25;
+    this.lastX = e.clientX;
+    this.lastY = e.clientY;
 
     this.updateRay(e.clientX, e.clientY);
 
@@ -174,7 +235,14 @@ export class InputController {
     if (this.callbacks.isStationActive()) {
       const tip = this.callbacks.onStationPointerMove(this.raycaster);
       this.callbacks.onHoverChange(tip, e.clientX, e.clientY);
-      this.canvas.style.cursor = tip ? 'pointer' : 'default';
+      const customCursor = this.callbacks.onStationPointerCursor?.(this.raycaster) ?? null;
+      this.canvas.style.cursor = customCursor ?? (tip ? 'pointer' : 'default');
+      return;
+    }
+
+    if (e.ctrlKey || e.shiftKey) {
+      this.callbacks.onHoverChange(null, e.clientX, e.clientY);
+      this.canvas.style.cursor = 'grab';
       return;
     }
 
@@ -194,6 +262,25 @@ export class InputController {
       this.rightPointerId = null;
       return;
     }
+    if (this.modOrbitDragging && e.pointerId === this.modOrbitPointerId) {
+      const wasDragged =
+        this.modOrbitDragged || Math.hypot(e.clientX - this.downX, e.clientY - this.downY) >= 6;
+      this.modOrbitDragging = false;
+      this.modOrbitPointerId = null;
+      this.modOrbitDragged = false;
+      this.safeReleasePointerCapture(e.pointerId);
+      if (!wasDragged && !this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
+        const rect = this.canvas.getBoundingClientRect();
+        const centerX = rect.left + rect.width * 0.5;
+        const dir = e.clientX < centerX ? 1 : -1;
+        this.callbacks.onOrbitDelta(dir * 0.55);
+      }
+      this.canvas.style.cursor =
+        (e.ctrlKey || e.shiftKey) && !this.callbacks.isStationActive() && !this.callbacks.isModalOpen()
+          ? 'grab'
+          : 'default';
+      return;
+    }
     if (this.activePointerId === null || e.pointerId !== this.activePointerId) {
       return;
     }
@@ -202,7 +289,7 @@ export class InputController {
       this.stationDragging = false;
       this.updateRay(e.clientX, e.clientY);
       this.callbacks.onStationPointerDrag(this.raycaster, 'end');
-      this.canvas.releasePointerCapture?.(e.pointerId);
+      this.safeReleasePointerCapture(e.pointerId);
       return;
     }
 
@@ -255,7 +342,9 @@ export class InputController {
       return;
     }
 
-    this.keys.add(e.code);
+    if (!e.ctrlKey && !e.metaKey) {
+      this.keys.add(e.code);
+    }
 
     if (this.callbacks.isModalOpen() || this.callbacks.isStationActive()) return;
 
@@ -269,6 +358,15 @@ export class InputController {
 
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
+    if (
+      (e.key === 'Control' || e.key === 'Shift') &&
+      !this.modOrbitDragging &&
+      !this.rightDragging &&
+      !this.stationDragging &&
+      this.canvas.style.cursor === 'grab'
+    ) {
+      this.canvas.style.cursor = 'default';
+    }
   };
 
   private onPointerCancel = (e: PointerEvent): void => {
@@ -283,13 +381,23 @@ export class InputController {
       this.rightDragging = false;
       this.rightPointerId = null;
     }
+    if (this.modOrbitPointerId !== null && e.pointerId === this.modOrbitPointerId) {
+      this.modOrbitDragging = false;
+      this.modOrbitPointerId = null;
+      this.modOrbitDragged = false;
+      this.canvas.style.cursor = 'default';
+    }
   };
 
   private onBlur = (): void => {
     this.keys.clear();
     this.rightDragging = false;
     this.rightPointerId = null;
+    this.modOrbitDragging = false;
+    this.modOrbitPointerId = null;
+    this.modOrbitDragged = false;
     this.activePointerId = null;
+    this.canvas.style.cursor = 'default';
     if (this.stationDragging) {
       this.stationDragging = false;
       this.callbacks.onStationPointerDrag(this.raycaster, 'end');

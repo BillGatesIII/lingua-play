@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { WorldLights } from './moods';
 import { addInkOutline, createBlobShadow, createSignSprite, toonMat } from './toonMaterials';
 
-export const ISLAND_RADIUS = 52;
+export const ISLAND_RADIUS = 62;
 export const WATER_Y = 0;
 
 export type LandmarkId =
@@ -28,33 +28,33 @@ export interface LandmarkPad {
 
 export const LANDMARK_PADS: Record<LandmarkId, LandmarkPad> = {
   plaza: { id: 'plaza', x: 0, z: 0, padRadius: 9, height: 2.2 },
-  questBoard: { id: 'questBoard', x: 6, z: -4, padRadius: 4.5, height: 2.2 },
-  treehouse: { id: 'treehouse', x: -3, z: -15, padRadius: 7.5, height: 2.6 },
-  market: { id: 'market', x: -22, z: 4, padRadius: 8.5, height: 2.2 },
-  recipe: { id: 'recipe', x: -24, z: -14, padRadius: 8.0, height: 2.8 },
-  detective: { id: 'detective', x: -15, z: -27, padRadius: 8.0, height: 3.1 },
-  station: { id: 'station', x: 2, z: -34, padRadius: 9.5, height: 3.4 },
-  colors: { id: 'colors', x: 22, z: -16, padRadius: 8.5, height: 3.0 },
-  words: { id: 'words', x: 28, z: 3, padRadius: 8.0, height: 3.4 },
-  garden: { id: 'garden', x: 20, z: 18, padRadius: 8.5, height: 2.2 },
-  compass: { id: 'compass', x: 0, z: 31, padRadius: 7.5, height: 1.4 },
+  questBoard: { id: 'questBoard', x: 7, z: -5, padRadius: 4.5, height: 2.2 },
+  treehouse: { id: 'treehouse', x: -3.5, z: -18, padRadius: 7.5, height: 2.6 },
+  market: { id: 'market', x: -26, z: 4.5, padRadius: 8.5, height: 2.2 },
+  recipe: { id: 'recipe', x: -28, z: -16.5, padRadius: 8.0, height: 2.8 },
+  detective: { id: 'detective', x: -17.5, z: -31.5, padRadius: 8.0, height: 3.1 },
+  station: { id: 'station', x: 2, z: -39.5, padRadius: 9.5, height: 3.4 },
+  colors: { id: 'colors', x: 26, z: -18.5, padRadius: 8.5, height: 3.0 },
+  words: { id: 'words', x: 32.5, z: 3.5, padRadius: 8.0, height: 3.4 },
+  garden: { id: 'garden', x: 23, z: 21, padRadius: 8.5, height: 2.2 },
+  compass: { id: 'compass', x: 0, z: 33, padRadius: 6.5, height: 1.4 },
 };
 
 export const PATH_SEGMENTS: readonly [readonly [number, number], readonly [number, number]][] = [
-  [[0, 0], [-22, 4]],    // Plaza -> Market
-  [[0, 0], [-3, -15]],   // Plaza -> Treehouse
-  [[-3, -15], [-24, -14]], // Treehouse -> Recipe
-  [[-22, 4], [-24, -14]],  // Market -> Recipe
-  [[-3, -15], [-15, -27]], // Treehouse -> Detective
-  [[-15, -27], [2, -34]],  // Detective -> Station
-  [[-3, -15], [22, -16]],  // Treehouse -> Colors
-  [[0, 0], [22, -16]],     // Plaza -> Colors
-  [[0, 0], [28, 3]],       // Plaza -> Words
-  [[0, 0], [20, 18]],      // Plaza -> Garden
-  [[20, 18], [28, 3]],     // Garden -> Words
-  [[0, 0], [0, 29]],       // Plaza -> Compass Dock
-  [[20, 18], [0, 29]],     // Garden -> Compass Dock
-  [[-22, 4], [0, 29]],     // Market -> Compass Dock
+  [[0, 0], [-26, 4.5]],      // Plaza -> Market
+  [[0, 0], [-3.5, -18]],     // Plaza -> Treehouse
+  [[-3.5, -18], [-28, -16.5]], // Treehouse -> Recipe
+  [[-26, 4.5], [-28, -16.5]],  // Market -> Recipe
+  [[-3.5, -18], [-17.5, -31.5]], // Treehouse -> Detective
+  [[-17.5, -31.5], [2, -39.5]],  // Detective -> Station
+  [[-3.5, -18], [26, -18.5]],    // Treehouse -> Colors
+  [[0, 0], [26, -18.5]],         // Plaza -> Colors
+  [[0, 0], [32.5, 3.5]],         // Plaza -> Words
+  [[0, 0], [23, 21]],            // Plaza -> Garden
+  [[23, 21], [32.5, 3.5]],       // Garden -> Words
+  [[0, 0], [0, 31]],             // Plaza -> Compass Dock
+  [[23, 21], [0, 31]],           // Garden -> Compass Dock
+  [[-26, 4.5], [0, 31]],         // Market -> Compass Dock
 ];
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -83,8 +83,8 @@ function isOnPath(x: number, z: number): number {
 /** Deterministic smooth heightmap where every landmark pad is flat for flush grounding. */
 export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z * 1.02);
-  // South lagoon cove carves inward for Compass Island dock & sailing grid
-  const lagoonCarve = smoothstep(32, 44, z) * (1 - smoothstep(14, 24, Math.abs(x)));
+  // South lagoon cove carves inward for Compass Island dock & full 7x7 sailing grid
+  const lagoonCarve = smoothstep(36, 43, z) * (1 - smoothstep(14, 24, Math.abs(x)));
   // Organic island edge wobble
   const angle = Math.atan2(z, x);
   const edgeOffset = Math.sin(angle * 3 + 0.5) * 2.2 + Math.cos(angle * 5 - 0.8) * 1.4;
@@ -93,7 +93,7 @@ export function getTerrainHeight(x: number, z: number): number {
   // Base meadow rolling hills
   let h = 2.0 + Math.sin(x * 0.085) * 0.42 + Math.cos(z * 0.09) * 0.42;
   // Slightly higher scenic north ridge behind the train station
-  h += smoothstep(-10, -40, z) * 1.5;
+  h += smoothstep(-10, -44, z) * 1.5;
 
   // Shore drop-off into ocean
   const coastMask = 1 - smoothstep(coastRadius - 9, coastRadius + 5.5, r);
@@ -113,6 +113,61 @@ export function getTerrainHeight(x: number, z: number): number {
   }
 
   return h;
+}
+
+const RAILWAY_CONTROL_XZ: readonly [number, number][] = [
+  [LANDMARK_PADS.station.x, LANDMARK_PADS.station.z - 4.8],
+  [22, -42],
+  [38, -28],
+  [46, -8],
+  [47, 10],
+  [38, 29],
+  [25, 36],
+  [14, 30],
+  [10.5, 20.5],
+  [0, 18.5],
+  [-12, 19.5],
+  [-28, 25],
+  [-41, 14],
+  [-44, -4],
+  [-42, -23],
+  [-30, -37],
+  [-15, -45],
+];
+
+let cachedRailwayPoints: THREE.Vector3[] | null = null;
+
+/** Smooth closed scenic railway loop hugging terrain height behind Estación Central. */
+export function getRailwayPoints(): THREE.Vector3[] {
+  if (cachedRailwayPoints) return cachedRailwayPoints;
+  const xzCurve = new THREE.CatmullRomCurve3(
+    RAILWAY_CONTROL_XZ.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    true,
+    'catmullrom',
+    0.45,
+  );
+  const sampleCount = 72;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < sampleCount; i++) {
+    const p = xzCurve.getPointAt(i / sampleCount);
+    const y = Math.max(1.25, getTerrainHeight(p.x, p.z)) + 0.18;
+    pts.push(new THREE.Vector3(p.x, y, p.z));
+  }
+  cachedRailwayPoints = pts;
+  return pts;
+}
+
+/** Fast minimum XZ distance to the sampled railway polyline. */
+export function distToRailway(x: number, z: number): number {
+  const pts = getRailwayPoints();
+  let minD = 999;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const d = distToSegment(x, z, a.x, a.z, b.x, b.z);
+    if (d < minD) minD = d;
+  }
+  return minD;
 }
 
 export interface CircleCollider {
@@ -197,22 +252,21 @@ interface TreeSharedAssets {
 }
 
 function createTreeSharedAssets(): TreeSharedAssets {
-  const mark = <T extends THREE.Material>(m: T): T => { m.userData.shared = true; return m; };
   return {
-    palmTrunkMat: mark(toonMat(0xb87d4b)),
-    trunkMat: mark(toonMat(0x9a6539)),
-    palmLeafMat: mark(toonMat(0x2f9e44)),
-    pineMats: [mark(toonMat(0x17734b)), mark(toonMat(0x228b54)), mark(toonMat(0x2f9e44))],
-    puffMatA: mark(toonMat(0x2f9e44)),
-    puffMatB: mark(toonMat(0x3eb357)),
-    puffSideMat: mark(toonMat(0x47bd61)),
-    stemMat: mark(toonMat(0x17734b)),
+    palmTrunkMat: toonMat(0xb87d4b),
+    trunkMat: toonMat(0x9a6539),
+    palmLeafMat: toonMat(0x2f9e44),
+    pineMats: [toonMat(0x17734b), toonMat(0x228b54), toonMat(0x2f9e44)],
+    puffMatA: toonMat(0x2f9e44),
+    puffMatB: toonMat(0x3eb357),
+    puffSideMat: toonMat(0x47bd61),
+    stemMat: toonMat(0x17734b),
     blossomMats: [
-      mark(toonMat(0xff6b6b)),
-      mark(toonMat(0xffd23f)),
-      mark(toonMat(0xff9ecb)),
-      mark(toonMat(0x5b3df5)),
-      mark(toonMat(0xffffff)),
+      toonMat(0xff6b6b),
+      toonMat(0xffd23f),
+      toonMat(0xff9ecb),
+      toonMat(0x5b3df5),
+      toonMat(0xffffff),
     ],
   };
 }
@@ -330,7 +384,7 @@ function makeFlowerPatch(x: number, z: number, seed: number, assets: TreeSharedA
   return g;
 }
 
-function isNearAnyPadOrPath(x: number, z: number, extraMargin = 0): boolean {
+export function isNearAnyPadOrPath(x: number, z: number, extraMargin = 0): boolean {
   for (const pad of Object.values(LANDMARK_PADS)) {
     if (Math.hypot(x - pad.x, z - pad.z) < pad.padRadius + 2.0 + extraMargin) return true;
   }
@@ -344,8 +398,8 @@ export function buildIslandTerrain(
   const group = new THREE.Group();
 
   // Sculpted island mesh
-  const size = 124;
-  const segs = 96;
+  const size = 148;
+  const segs = 112;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -381,7 +435,7 @@ export function buildIslandTerrain(
     } else {
       const patch = 0.5 + 0.5 * Math.sin(x * 0.22) * Math.cos(z * 0.22);
       tmp.lerpColors(cGrassA, cGrassB, patch);
-      if (z < -26 && y > 3.1 && Math.abs(x) > 10) {
+      if (z < -30 && y > 3.1 && Math.abs(x) > 12) {
         tmp.lerp(cCliff, 0.35);
       }
     }
@@ -421,7 +475,7 @@ export function buildIslandTerrain(
   group.add(centerStar);
 
   // Turquoise stylized ocean plane
-  const waterGeo = new THREE.PlaneGeometry(280, 280, 32, 32);
+  const waterGeo = new THREE.PlaneGeometry(320, 320, 36, 36);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = toonMat(0x169cc2, { transparent: true, opacity: 0.9, steps: 3 });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
@@ -430,22 +484,52 @@ export function buildIslandTerrain(
   waterMesh.renderOrder = -2;
   group.add(waterMesh);
 
-  // Shoreline foam ring
-  const foamGeo = new THREE.RingGeometry(43.2, 46.8, 48);
+  // Contour-following shoreline foam texture matching exact island & south lagoon waterline
+  const foamSize = 156;
+  const texSize = 256;
+  const foamCanvas = document.createElement('canvas');
+  foamCanvas.width = texSize;
+  foamCanvas.height = texSize;
+  const foamCtx = foamCanvas.getContext('2d');
+  if (foamCtx) {
+    const img = foamCtx.createImageData(texSize, texSize);
+    const data = img.data;
+    for (let py = 0; py < texSize; py++) {
+      const wz = ((py + 0.5) / texSize - 0.5) * foamSize;
+      for (let px = 0; px < texSize; px++) {
+        const wx = ((px + 0.5) / texSize - 0.5) * foamSize;
+        const h = getTerrainHeight(wx, wz);
+        const alpha = smoothstep(-1.35, -0.55, h) * (1 - smoothstep(0.02, 0.28, h));
+        if (alpha > 0.004) {
+          const i = (py * texSize + px) * 4;
+          data[i] = 230;
+          data[i + 1] = 251;
+          data[i + 2] = 255;
+          data[i + 3] = Math.round(alpha * 255);
+        }
+      }
+    }
+    foamCtx.putImageData(img, 0, 0);
+  }
+  const foamTex = new THREE.CanvasTexture(foamCanvas);
+  foamTex.colorSpace = THREE.SRGBColorSpace;
+  foamTex.minFilter = THREE.LinearFilter;
+  foamTex.magFilter = THREE.LinearFilter;
+  const foamGeo = new THREE.PlaneGeometry(foamSize, foamSize, 1, 1);
   foamGeo.rotateX(-Math.PI / 2);
   const foamMat = new THREE.MeshBasicMaterial({
-    color: 0xe6fbff,
+    map: foamTex,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.62,
     depthWrite: false,
   });
   const foamMesh = new THREE.Mesh(foamGeo, foamMat);
-  foamMesh.position.y = WATER_Y + 0.06;
+  foamMesh.position.y = WATER_Y + 0.12;
   group.add(foamMesh);
 
   // Central Plaza directional signpost
   const postGroup = new THREE.Group();
-  postGroup.position.set(-4.2, LANDMARK_PADS.plaza.height, 4.2);
+  postGroup.position.set(-5.2, LANDMARK_PADS.plaza.height, 4.8);
   const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.0, 6), toonMat(0x8d5b34));
   signPole.position.y = 1.5;
   signPole.castShadow = true;
@@ -462,23 +546,24 @@ export function buildIslandTerrain(
   board.position.y = 3.25;
   postGroup.add(board);
   group.add(postGroup);
-  collisions.addCircle(-4.2, 4.2, 0.45);
+  collisions.addCircle(-5.2, 4.8, 0.55);
 
   // Cozy lanterns around the plaza and paths
   const lanternCoords: [number, number][] = [
-    [-7.2, 1.5],
-    [7.2, 1.5],
-    [-2.5, -9.2],
-    [12, -8],
-    [-12, -7],
-    [0, 17],
+    [-7.5, 1.5],
+    [7.5, 1.5],
+    [-2.8, -10.5],
+    [13.5, -9.2],
+    [-13.5, -8.2],
+    [0, 14.2],
   ];
   for (const [lx, lz] of lanternCoords) {
+    if (distToRailway(lx, lz) < 3.2) continue;
     group.add(makeLanternPost(lx, lz, lights));
     collisions.addCircle(lx, lz, 0.35);
   }
 
-  // Deterministic trees placed safely outside landmark pads and paths
+  // Deterministic trees placed safely outside landmark pads, paths, railway, and each other
   const sharedAssets = createTreeSharedAssets();
   let seed = 1337;
   const nextRand = () => {
@@ -486,37 +571,41 @@ export function buildIslandTerrain(
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 62; i++) {
+  const placedTrees: [number, number][] = [];
+  for (let i = 0; i < 110; i++) {
     const angle = nextRand() * Math.PI * 2;
-    const radius = 12 + nextRand() * 31;
+    const radius = 14 + nextRand() * 38;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
-    if (isNearAnyPadOrPath(tx, tz, 1.2)) continue;
+    if (isNearAnyPadOrPath(tx, tz, 1.4)) continue;
+    if (distToRailway(tx, tz) < 4.5) continue;
     const ty = getTerrainHeight(tx, tz);
     if (ty < 0.75) continue;
     // Keep southern lagoon sightline wide open
-    if (tz > 24 && Math.abs(tx) < 16) continue;
-    // Keep northern railway strip clear
-    if (tz < -30 && tz > -42 && Math.abs(tx) < 26) continue;
+    if (tz > 26 && Math.abs(tx) < 18) continue;
+    if (placedTrees.some(([px, pz]) => Math.hypot(tx - px, tz - pz) < 3.6)) continue;
 
-    const kind = ty < 1.35 ? 'palm' : tz < -14 ? 'pine' : 'puff';
+    const kind = ty < 1.35 ? 'palm' : tz < -16 ? 'pine' : 'puff';
     const scale = 0.85 + nextRand() * 0.42;
     group.add(makeTree(tx, tz, scale, kind, sharedAssets));
     collisions.addCircle(tx, tz, 0.65 * scale);
+    placedTrees.push([tx, tz]);
+    if (placedTrees.length >= 64) break;
   }
 
-  // Decorative stylized boulders around the coast & ridge
+  // Decorative stylized boulders around the coast & ridge (clear of railway, pads & paths)
   const rockCoords: [number, number, number][] = [
-    [-34, 18, 1.8],
-    [-36, -6, 2.2],
-    [35, -18, 2.1],
-    [34, 22, 1.7],
-    [-26, -34, 2.5],
-    [22, -35, 2.4],
-    [16, 32, 1.5],
-    [-16, 32, 1.6],
+    [-44, 24, 1.8],
+    [-51, -8, 2.2],
+    [47, -24, 2.1],
+    [45, 31, 1.7],
+    [-33, -44, 2.5],
+    [28, -46, 2.4],
+    [19, 41, 1.5],
+    [-19, 40, 1.6],
   ];
   for (const [rx, rz, rs] of rockCoords) {
+    if (distToRailway(rx, rz) < 4.5 || isNearAnyPadOrPath(rx, rz, 1.4)) continue;
     const rock = new THREE.Mesh(
       new THREE.DodecahedronGeometry(rs, 0),
       toonMat(0x8d82a8),
@@ -531,12 +620,13 @@ export function buildIslandTerrain(
   }
 
   // Flower tufts scattered across meadows
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 42; i++) {
     const angle = nextRand() * Math.PI * 2;
-    const radius = 8 + nextRand() * 28;
+    const radius = 9 + nextRand() * 34;
     const fx = Math.cos(angle) * radius;
     const fz = Math.sin(angle) * radius;
     if (isNearAnyPadOrPath(fx, fz, 0.1)) continue;
+    if (distToRailway(fx, fz) < 3.2) continue;
     if (getTerrainHeight(fx, fz) < 1.3) continue;
     group.add(makeFlowerPatch(fx, fz, i, sharedAssets));
   }
@@ -552,7 +642,8 @@ export function buildIslandTerrain(
     foamMesh,
     update(elapsed: number, reducedMotion = false) {
       if (reducedMotion) return;
-      foamMesh.scale.setScalar(1 + Math.sin(elapsed * 1.4) * 0.018);
+      foamMesh.scale.setScalar(1 + Math.sin(elapsed * 1.4) * 0.006);
+      foamMat.opacity = 0.56 + Math.sin(elapsed * 1.5) * 0.12;
       for (let i = 0; i < waterBasePos.count; i++) {
         const wx = waterBasePos.getX(i);
         const wz = waterBasePos.getZ(i);

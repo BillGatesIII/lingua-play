@@ -37,11 +37,12 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
 
   const PIN_OFFSETS: Partial<Record<LandmarkId, [number, number]>> = {
     plaza: [0, 3],
-    treehouse: [-7, -2],
-    station: [4, -5],
-    detective: [-6, -2],
+    treehouse: [-4, -2],
+    station: [3, -3],
+    detective: [-4, -2],
     market: [-2, 3],
-    words: [5, 0],
+    words: [3, 0],
+    compass: [0, 2],
   };
 
   const pins = MAP_DESTINATIONS.map((d) => {

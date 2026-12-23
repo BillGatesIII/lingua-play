@@ -57,6 +57,7 @@ export class TrainStation3D implements WorldGameStation {
   private mistakes = 0;
 
   private readonly clockFacePlane: THREE.Mesh;
+  private readonly banner: THREE.Sprite;
   private readonly hourHand = new THREE.Group();
   private readonly minuteHand = new THREE.Group();
   private dragHand: 'hour' | 'minute' | null = null;
@@ -68,8 +69,8 @@ export class TrainStation3D implements WorldGameStation {
     const pad = LANDMARK_PADS.station;
     this.position = new THREE.Vector3(pad.x, pad.height, pad.z);
     this.group.position.copy(this.position);
-    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 5.0, pad.z + 11.0);
-    this.cameraLookAt = new THREE.Vector3(pad.x, pad.height + 2.75, pad.z - 0.5);
+    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 5.2, pad.z + 12.5);
+    this.cameraLookAt = new THREE.Vector3(pad.x, pad.height + 3.45, pad.z - 0.5);
 
     // Station platform & shelter
     const platform = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.45, 5.2), toonMat(0xe5e0d4));
@@ -78,16 +79,16 @@ export class TrainStation3D implements WorldGameStation {
     this.group.add(platform);
 
     const roof = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.35, 3.6), toonMat(0x5b3df5));
-    roof.position.set(0, 4.9, -0.6);
+    roof.position.set(0, 5.45, -0.6);
     roof.castShadow = true;
     this.group.add(roof);
     for (const sx of [-4.6, 4.6]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.7, 6), toonMat(0x3f25c4));
-      col.position.set(sx, 2.45, -1.6);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.25, 6), toonMat(0x3f25c4));
+      col.position.set(sx, 2.825, -1.6);
       this.group.add(col);
     }
 
-    const banner = createSignSprite('🚂 Estación Central', {
+    this.banner = createSignSprite('🚂 Estación Central', {
       bg: '#5b3df5',
       fg: '#ffffff',
       border: '#1f1b3d',
@@ -96,13 +97,13 @@ export class TrainStation3D implements WorldGameStation {
       fontSize: 34,
       worldWidth: 4.5,
     });
-    banner.position.set(0, 5.75, -0.2);
-    this.group.add(banner);
+    this.banner.position.set(0, 6.25, -0.2);
+    this.group.add(this.banner);
 
-    // Giant interactive 3D Station Clock
+    // Giant interactive 3D Station Clock (cleanly clear of platform and roof)
     const clockBody = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.42, 24), toonMat(0xffd23f));
     clockBody.rotation.x = Math.PI / 2;
-    clockBody.position.set(0, 2.75, -0.3);
+    clockBody.position.set(0, 2.95, -0.3);
     clockBody.castShadow = true;
     addInkOutline(clockBody, 1.045);
     this.group.add(clockBody);
@@ -113,11 +114,11 @@ export class TrainStation3D implements WorldGameStation {
         map: this.createClockFaceTexture(),
       }),
     );
-    this.clockFacePlane.position.set(0, 2.75, -0.07);
+    this.clockFacePlane.position.set(0, 2.95, -0.07);
     this.group.add(this.clockFacePlane);
 
     // Hour hand (short, coral-red)
-    this.hourHand.position.set(0, 2.75, 0.02);
+    this.hourHand.position.set(0, 2.95, 0.02);
     const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.02, 0.1), toonMat(0xff6b6b));
     hBar.position.y = 0.44;
     addInkOutline(hBar, 1.1);
@@ -126,7 +127,7 @@ export class TrainStation3D implements WorldGameStation {
     this.group.add(this.hourHand);
 
     // Minute hand (long, dark ink)
-    this.minuteHand.position.set(0, 2.75, 0.08);
+    this.minuteHand.position.set(0, 2.95, 0.08);
     const mBar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 0.1), toonMat(INK_COLOR));
     mBar.position.y = 0.65;
     mBar.userData.hand = 'minute';
@@ -134,7 +135,7 @@ export class TrainStation3D implements WorldGameStation {
     this.group.add(this.minuteHand);
 
     const pin = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), toonMat(0xffd23f));
-    pin.position.set(0, 2.75, 0.14);
+    pin.position.set(0, 2.95, 0.14);
     this.group.add(pin);
 
     // Traveller on platform
@@ -196,6 +197,7 @@ export class TrainStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.index = 0;
     this.done = false;
     this.earned = [];
@@ -206,6 +208,7 @@ export class TrainStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.dragHand = null;
     this.ctx?.onTrainResume?.();
     this.ctx = null;
@@ -284,6 +287,7 @@ export class TrainStation3D implements WorldGameStation {
   }
 
   onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean {
+    if (!this.active || this.done) return false;
     if (phase === 'end') {
       const wasDragging = this.dragHand !== null;
       this.dragHand = null;
@@ -321,6 +325,7 @@ export class TrainStation3D implements WorldGameStation {
   }
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
+    if (!this.active || this.done) return null;
     const hits = raycaster.intersectObjects([this.hourHand, this.minuteHand, this.clockFacePlane], true);
     return hits.length > 0 ? '🕒 Arrastra las agujas del reloj' : null;
   }
@@ -332,6 +337,8 @@ export class TrainStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🚂 Estación Central',
         noun: 'Tren',
+        stationId: this.id,
+        earned: this.earned,
         index: TRAINS_PER_ROUND,
         total: TRAINS_PER_ROUND,
         onExit: () => ctx.exitStation(),
@@ -358,6 +365,8 @@ export class TrainStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🚂 Estación Central',
       noun: 'Tren',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: TRAINS_PER_ROUND,
       bubble: {

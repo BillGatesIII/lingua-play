@@ -72,6 +72,7 @@ export class MarketStation3D implements WorldGameStation {
   private readonly crateMeshes = new Map<string, THREE.Object3D>();
   private readonly coinMeshes = new Map<number, THREE.Object3D>();
   private readonly basketGroup = new THREE.Group();
+  private readonly banner: THREE.Sprite;
   private readonly counterCoinsGroup = new THREE.Group();
   private readonly customerGroup = new THREE.Group();
   private customerLabel: THREE.Sprite | null = null;
@@ -83,8 +84,8 @@ export class MarketStation3D implements WorldGameStation {
     this.position = new THREE.Vector3(pad.x, pad.height, pad.z);
     this.group.position.copy(this.position);
 
-    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 5.0, pad.z + 11.4);
-    this.cameraLookAt = new THREE.Vector3(pad.x, pad.height + 1.9, pad.z - 0.2);
+    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 5.2, pad.z + 12.6);
+    this.cameraLookAt = new THREE.Vector3(pad.x, pad.height + 2.45, pad.z - 0.2);
 
     // Wooden stall base & counter
     const counter = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.3, 2.2), toonMat(0xc98e4c));
@@ -119,7 +120,7 @@ export class MarketStation3D implements WorldGameStation {
       this.group.add(stripe);
     }
 
-    const banner = createSignSprite('🛒 Mercado del Sol', {
+    this.banner = createSignSprite('🛒 Mercado del Sol', {
       bg: '#ffd23f',
       fg: '#1f1b3d',
       width: 340,
@@ -127,15 +128,15 @@ export class MarketStation3D implements WorldGameStation {
       fontSize: 38,
       worldWidth: 4.5,
     });
-    banner.position.set(0, 5.2, 0.4);
-    this.group.add(banner);
+    this.banner.position.set(0, 5.2, 0.4);
+    this.group.add(this.banner);
 
     // 8 Interactive Product Crates laid along front shelf
     PRODUCTS.forEach((p, idx) => {
       const row = idx < 4 ? 0 : 1;
       const col = idx % 4;
       const cx = -3.15 + col * 2.1;
-      const cz = row === 0 ? 2.15 : 0.7;
+      const cz = row === 0 ? 2.2 : 0.9;
       const cy = row === 0 ? 0 : 1.48;
 
       const crate = new THREE.Group();
@@ -163,13 +164,13 @@ export class MarketStation3D implements WorldGameStation {
       this.group.add(crate);
     });
 
-    // Woven basket on the counter
-    const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.72, 0.65, 10), toonMat(0xd99b43));
-    bMesh.position.set(-2.9, 1.75, -0.35);
+    // Woven basket cleanly on top of the counter, clear of crates
+    const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.52, 0.64, 10), toonMat(0xd99b43));
+    bMesh.position.set(-3.75, 1.78, -0.35);
     bMesh.castShadow = true;
     addInkOutline(bMesh, 1.05);
     this.group.add(bMesh);
-    this.basketGroup.position.set(-2.9, 2.1, -0.35);
+    this.basketGroup.position.set(-3.75, 2.12, -0.35);
     this.group.add(this.basketGroup);
 
     // 5 Interactive Coin Stacks (visible during change phase)
@@ -202,15 +203,15 @@ export class MarketStation3D implements WorldGameStation {
     this.counterCoinsGroup.position.set(2.4, 1.55, -0.3);
     this.group.add(this.counterCoinsGroup);
 
-    // Customer standing behind counter
-    this.customerGroup.position.set(0, 0, -2.5);
+    // Customer standing behind counter with face clearly visible above top-row crates
+    this.customerGroup.position.set(0, 0, -2.2);
     this.customerGroup.add(createBlobShadow(0.85));
     const cBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.7, 8, 12), toonMat(0x5b3df5));
-    cBody.position.y = 1.05;
+    cBody.position.y = 1.18;
     cBody.castShadow = true;
     addInkOutline(cBody, 1.04);
     const cHead = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), toonMat(0xffe0c4));
-    cHead.position.y = 2.05;
+    cHead.position.y = 2.22;
     cHead.castShadow = true;
     addInkOutline(cHead, 1.04);
     this.customerGroup.add(cBody, cHead);
@@ -222,6 +223,7 @@ export class MarketStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.earned = [];
     this.index = 0;
     this.startOrder();
@@ -229,6 +231,7 @@ export class MarketStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.ctx = null;
     while (this.flyingProps.length > 0) {
       const fp = this.flyingProps.pop()!;
@@ -262,7 +265,7 @@ export class MarketStation3D implements WorldGameStation {
       fontSize: 72,
       worldWidth: 1.5,
     });
-    this.customerLabel.position.y = 2.75;
+    this.customerLabel.position.y = 3.05;
     this.customerGroup.add(this.customerLabel);
 
     while (this.flyingProps.length > 0) {
@@ -409,6 +412,8 @@ export class MarketStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🛒 Mercado del Sol',
         noun: 'Cliente',
+        stationId: this.id,
+        earned: this.earned,
         index: CUSTOMERS_PER_DAY,
         total: CUSTOMERS_PER_DAY,
         onExit: () => ctx.exitStation(),
@@ -437,6 +442,8 @@ export class MarketStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🛒 Mercado del Sol',
       noun: 'Cliente',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: CUSTOMERS_PER_DAY,
       bubble: this.phase === 'bag'

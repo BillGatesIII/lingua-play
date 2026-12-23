@@ -61,6 +61,7 @@ export class CompassStation3D implements WorldGameStation {
   private mistakes = 0;
 
   private readonly lagoonGroup = new THREE.Group();
+  private readonly banner: THREE.Sprite;
   private readonly tileMeshes = new Map<string, THREE.Mesh>();
   private readonly propsGroup = new THREE.Group();
   private readonly boatGroup = new THREE.Group();
@@ -73,14 +74,26 @@ export class CompassStation3D implements WorldGameStation {
     this.position = new THREE.Vector3(pad.x, pad.height, pad.z);
     this.group.position.copy(this.position);
 
-    // Dock extending toward the southern lagoon
-    const dock = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.36, 4.4), toonMat(0x9a6539));
-    dock.position.set(0, 0.15, 0.6);
+    // Dock extending across the shore edge toward the southern lagoon
+    const dock = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.36, 9.6), toonMat(0x9a6539));
+    dock.position.set(0, 0.15, 4.4);
     dock.receiveShadow = true;
     dock.castShadow = true;
     this.group.add(dock);
 
-    const banner = createSignSprite('🧭 Bahía de la Brújula', {
+    // Wooden dock pilings grounded down into the lagoon seabed
+    const pilingGeo = new THREE.CylinderGeometry(0.24, 0.28, 3.2, 7);
+    const pilingMat = toonMat(0x6e4423);
+    for (const px of [-3.1, 3.1]) {
+      for (const pz of [5.2, 8.6]) {
+        const piling = new THREE.Mesh(pilingGeo, pilingMat);
+        piling.position.set(px, -1.25, pz);
+        piling.castShadow = true;
+        this.group.add(piling);
+      }
+    }
+
+    this.banner = createSignSprite('🧭 Bahía de la Brújula', {
       bg: '#bdeff7',
       fg: '#0e7490',
       border: '#1f1b3d',
@@ -89,15 +102,15 @@ export class CompassStation3D implements WorldGameStation {
       fontSize: 34,
       worldWidth: 4.5,
     });
-    banner.position.set(0, 3.6, 0.5);
-    this.group.add(banner);
+    this.banner.position.set(0, 3.6, 0.5);
+    this.group.add(this.banner);
 
-    // Lagoon grid centered south of the dock
-    this.lagoonGroup.position.set(0, WATER_Y - pad.height + 0.32, 13.5);
+    // Lagoon grid centered south of the dock entirely in deep turquoise water
+    this.lagoonGroup.position.set(0, WATER_Y - pad.height + 0.32, 20.5);
     this.group.add(this.lagoonGroup);
 
-    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 24.5, pad.z + 34.5);
-    this.cameraLookAt = new THREE.Vector3(pad.x, WATER_Y, pad.z + 12.6);
+    this.cameraPos = new THREE.Vector3(pad.x, pad.height + 26.0, pad.z + 42.5);
+    this.cameraLookAt = new THREE.Vector3(pad.x, WATER_Y, pad.z + 20.0);
 
     // Build 7x7 clickable water tiles
     const size = 7;
@@ -167,6 +180,7 @@ export class CompassStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.index = 0;
     this.done = false;
     this.earned = [];
@@ -176,6 +190,7 @@ export class CompassStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.ctx = null;
   }
 
@@ -343,6 +358,8 @@ export class CompassStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🧭 Bahía de la Brújula',
         noun: 'Tesoro',
+        stationId: this.id,
+        earned: this.earned,
         index: VOYAGE_LENGTH,
         total: VOYAGE_LENGTH,
         onExit: () => ctx.exitStation(),
@@ -368,6 +385,8 @@ export class CompassStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🧭 Bahía de la Brújula',
       noun: 'Tesoro',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: VOYAGE_LENGTH,
       bubble: {

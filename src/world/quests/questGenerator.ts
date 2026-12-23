@@ -17,19 +17,19 @@ export interface VillagerSummary {
 }
 
 const OPEN_MEADOW_SPOTS: readonly QuestSpawnPoint[] = [
-  { x: -11, z: 9 },
-  { x: 10, z: 10 },
-  { x: -11, z: -7 },
-  { x: 13, z: -7 },
-  { x: 2, z: 16 },
-  { x: -8, z: 18 },
+  { x: -22, z: 16 },
+  { x: 12, z: 6 },
+  { x: -16, z: -2 },
+  { x: 6, z: 13 },
+  { x: 6, z: -14 },
+  { x: 10, z: -22 },
 ];
 
 const TREASURE_SPOTS: readonly { spot: QuestSpawnPoint; landmark: { es: string; en: string }; dir: { es: string; en: string } }[] = [
-  { spot: { x: 14, z: 14 }, landmark: { es: 'la plaza', en: 'the plaza' }, dir: { es: 'al sureste', en: 'south-east' } },
-  { spot: { x: -13, z: 13 }, landmark: { es: 'el mercado', en: 'the market' }, dir: { es: 'al sureste', en: 'south-east' } },
-  { spot: { x: 12, z: -12 }, landmark: { es: 'el refugio', en: 'the treehouse' }, dir: { es: 'al este', en: 'east' } },
-  { spot: { x: -13, z: -4 }, landmark: { es: 'la cocina', en: 'the kitchen' }, dir: { es: 'al sur', en: 'south' } },
+  { spot: { x: 12, z: 16 }, landmark: { es: 'la plaza', en: 'the plaza' }, dir: { es: 'al sureste', en: 'south-east' } },
+  { spot: { x: -15, z: 9 }, landmark: { es: 'el mercado', en: 'the market' }, dir: { es: 'al sureste', en: 'south-east' } },
+  { spot: { x: 12, z: -13 }, landmark: { es: 'el refugio', en: 'the treehouse' }, dir: { es: 'al este', en: 'east' } },
+  { spot: { x: -16, z: -5 }, landmark: { es: 'la cocina', en: 'the kitchen' }, dir: { es: 'al sur', en: 'south' } },
 ];
 
 const WILD_COLORS: readonly ColorId[] = ['orange', 'green', 'purple', 'pink', 'lightblue'];
@@ -67,7 +67,7 @@ export function generateDynamicQuest(
       productEmoji: product.emoji,
       productName: { es: product.es.many, en: product.en.many },
       qty,
-      pickupSpot: { x: -13, z: 5 },
+      pickupSpot: { x: -14, z: 6.5 },
       recipientVillagerId: recipient.id,
       recipientName: recipient.name,
     };
