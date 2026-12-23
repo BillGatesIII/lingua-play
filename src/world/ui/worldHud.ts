@@ -20,6 +20,7 @@ export interface WorldHudCallbacks {
 export class WorldHud {
   readonly root = h('div', { class: 'world-hud' });
   readonly hoverTip = h('div', { class: 'world-hover-tip', hidden: true });
+  private readonly questDock: HTMLElement;
   private readonly questPill = h('button', { type: 'button', class: 'wh-quest-pill' });
   private readonly moodBtn: HTMLButtonElement;
   private readonly interactBtn = h('button', { type: 'button', class: 'wh-interact-btn', hidden: true });
@@ -62,8 +63,9 @@ export class WorldHud {
         variant: 'ghost',
         className: 'wh-pill',
         onClick: () => { playSfx('pop'); callbacks.onOpenMap(); },
-      }),
-      this.questPill);
+      }));
+
+    this.questDock = h('div', { class: 'wh-quest-dock', hidden: true }, this.questPill);
 
     const topRight = h('div', { class: 'wh-cluster wh-cluster--tr' },
       this.moodBtn,
@@ -94,7 +96,7 @@ export class WorldHud {
           onClick: () => callbacks.onJump(),
         })));
 
-    this.root.append(topLeft, topRight, this.toast, this.interactLive, bottomBar, this.hoverTip);
+    this.root.append(topLeft, this.questDock, topRight, this.toast, this.interactLive, bottomBar, this.hoverTip);
   }
 
   setMood(mood: IslandMood): void {
@@ -108,11 +110,13 @@ export class WorldHud {
 
   setQuest(quest: DynamicQuest | null): void {
     if (!quest) {
+      this.questDock.hidden = true;
       this.questPill.hidden = true;
       return;
     }
+    this.questDock.hidden = false;
     this.questPill.hidden = false;
-    this.questPill.textContent = `⭐ ${quest.title.es} — 🦜`;
+    this.questPill.textContent = `⭐ Misión: ${quest.title.es} · 🦜`;
     this.questPill.title = quest.prompt.es;
   }
 

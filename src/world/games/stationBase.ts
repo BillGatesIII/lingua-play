@@ -1,13 +1,13 @@
 import type * as THREE from 'three';
-import type { GearItem } from '../../shared/gear';
+import { GEAR_CATALOG, progressCountForSource, type GearItem } from '../../shared/gear';
 import { completeGameRound } from '../../shared/playBreak';
-import { syncGearUnlocks } from '../../shared/profile';
+import { loadProfile, syncGearUnlocks } from '../../shared/profile';
 import type { RewardShelf } from '../../shared/rewards';
 import { playSfx } from '../../shared/sfx';
 import { loadProgress, updateProgress, type Progress } from '../../shared/storage';
 import { Button } from '../../ui/components';
 import { h, type Child } from '../../ui/dom';
-import { CharacterBubble, EndCard, StatusBanner, StepDots } from '../../ui/gameShell';
+import { CharacterBubble, EndCard, StatusBanner } from '../../ui/gameShell';
 import { disposeObjectTree } from '../engine/toonMaterials';
 
 /** Removes all children from `group` and disposes their non-shared GPU resources. */
@@ -63,6 +63,7 @@ export interface WorldGameStation {
   enter(ctx: StationContext): void;
   exit(): void;
   update(dt: number, elapsed: number): void;
+  getPointerCursor?(raycaster: THREE.Raycaster): string | null;
   onPointerMove?(raycaster: THREE.Raycaster): string | null;
   onPointerClick?(raycaster: THREE.Raycaster): boolean;
   onPointerDrag?(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean;
@@ -93,6 +94,8 @@ export interface StationHudFrameOptions {
   noun: string;
   index: number;
   total: number;
+  stationId?: RewardShelf;
+  earned?: readonly string[];
   bubble?: {
     emoji: string;
     name: string;
@@ -117,19 +120,94 @@ export interface StationHudFrameOptions {
 
 /** Floating translucent sticker HUD that sits over the live 3D game scene without obscuring it. */
 export function renderStationHud(root: HTMLElement, opts: StationHudFrameOptions): void {
-  const top = h('div', { class: 'st-hud__top' },
-    h('div', { class: 'st-hud__id' },
-      h('span', { class: 'st-hud__title' }, opts.title),
-      StepDots(opts.index, opts.total, `${opts.noun} ${Math.min(opts.index + 1, opts.total)}/${opts.total}`)),
-    Button('← Isla', {
-      variant: 'ghost',
-      className: 'st-hud__exit',
-      ariaLabel: 'Volver a la isla',
-      onClick: () => {
-        playSfx('step');
-        opts.onExit();
-      },
-    }));
+  const milestones = opts.stationId
+    ? GEAR_CATALOG.filter((g) => g.source === opts.stationId)
+    : [];
+  const unlockedGear = milestones.length > 0 ? new Set(loadProfile().unlockedGear) : null;
+  const lifetimeCount = milestones.length > 0 && opts.stationId
+    ? progressCountForSource(loadProgress(), 0, opts.stationId)
+    : 0;
+
+  const track = h(
+    'div',
+    {
+      class: milestones.length > 0 ? 'st-track st-track--with-gear' : 'st-track',
+      role: 'group',
+      'aria-label': `${opts.noun} ${Math.min(opts.index + 1, opts.total)}/${opts.total}`,
+    },
+    ...Array.from({ length: opts.total }, (_, i) => {
+      const done = i < opts.index;
+      const active = i === opts.index;
+      const slotClass = done
+        ? 'st-track__slot st-track__slot--done'
+        : active
+          ? 'st-track__slot st-track__slot--active'
+          : 'st-track__slot st-track__slot--future';
+      const milestone = milestones.find((g) => g.requiredCount === i + 1);
+      const isUnlocked = milestone
+        ? (Boolean(unlockedGear?.has(milestone.id)) || lifetimeCount >= milestone.requiredCount)
+        : false;
+      const milestoneStatus = milestone
+        ? (isUnlocked
+          ? 'desbloqueado'
+          : `${milestone.requiredCount} ${milestone.requiredCount === 1 ? 'estrella' : 'estrellas'}`)
+        : '';
+
+      return h(
+        'div',
+        { class: 'st-track__cell' },
+        h(
+          'span',
+          {
+            class: slotClass,
+            'aria-current': active ? 'step' : undefined,
+          },
+          done ? (opts.earned?.[i] ?? '⭐') : String(i + 1),
+          milestone
+            ? h(
+                'span',
+                {
+                  class: isUnlocked
+                    ? 'st-track__gear st-track__gear--unlocked'
+                    : 'st-track__gear st-track__gear--locked',
+                  role: 'img',
+                  title: milestone.name.es,
+                  'aria-label': `${milestone.name.es} (${milestoneStatus})`,
+                },
+                h('span', { class: 'st-track__gear-emoji', 'aria-hidden': 'true' }, milestone.emoji),
+                !isUnlocked
+                  ? h('span', { class: 'st-track__gear-gift', 'aria-hidden': 'true' }, '🎁')
+                  : null,
+              )
+            : null,
+        ),
+      );
+    }),
+  );
+
+  const top = h(
+    'div',
+    { class: 'st-hud__top' },
+    h(
+      'div',
+      { class: 'st-hud__bar' },
+      Button('← 🏝️ Isla', {
+        variant: 'ghost',
+        className: 'st-hud__exit',
+        ariaLabel: 'Volver a la isla',
+        onClick: () => {
+          playSfx('step');
+          opts.onExit();
+        },
+      }),
+      h(
+        'div',
+        { class: 'st-hud__id' },
+        h('span', { class: 'st-hud__title' }, opts.title),
+        track,
+      ),
+    ),
+  );
 
   if (opts.endCard) {
     const ec = EndCard({

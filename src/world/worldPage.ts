@@ -13,6 +13,7 @@ import { isWebGLAvailable, SceneManager } from './engine/sceneManager';
 import { buildIslandTerrain, CollisionWorld, getTerrainHeight, LANDMARK_PADS, type LandmarkId } from './engine/terrain';
 import { toonMat } from './engine/toonMaterials';
 import { AvatarRig } from './entities/avatarMesh';
+import { JumpPlaySystem } from './entities/jumpPlay';
 import { LivingIsland } from './entities/livingIsland';
 import { ParrotBuddy } from './entities/parrotBuddy';
 import { TreehouseBase } from './entities/treehouse';
@@ -81,8 +82,12 @@ export const worldPage: Page = (ctx) => {
   scene.add(treehouse.group);
 
   // Living Island (steam train, roaming villagers, butterflies, clouds, bobbing boats)
-  const living = new LivingIsland();
+  const living = new LivingIsland(collisions);
   scene.add(living.group);
+
+  // Playful Jump Stars & Bouncy Mushrooms
+  const jumpPlay = new JumpPlaySystem(collisions);
+  scene.add(jumpPlay.group);
 
   // All 8 Full 3D Game Stations placed permanently across the island
   const stations: WorldGameStation[] = [
@@ -130,6 +135,63 @@ export const worldPage: Page = (ctx) => {
   let modalOpen: 'none' | 'avatar' | 'map' | 'album' = 'none';
   let nearestInteract: Interactable | null = null;
 
+  // Interactive Treehouse Climb & Slide state
+  let treehouseState: 'ground' | 'climbing' | 'deck' | 'sliding' = 'ground';
+  let treehouseAnimT = 0;
+  let climbStepPlayed = 0;
+  const climbStartPos = new THREE.Vector3();
+  const tmpSlideTan = new THREE.Vector3();
+  let afterSlideWalkTarget: THREE.Vector3 | null = null;
+  let afterSlideInteract: Interactable | null = null;
+
+  const resetTreehouseToGround = (snapToLadder = false) => {
+    if (treehouseState !== 'ground') {
+      if (snapToLadder) {
+        playerPos.copy(treehouse.ladderBottomPos);
+      }
+      treehouseState = 'ground';
+      treehouseAnimT = 0;
+      playerVelY = 0;
+      isGrounded = true;
+      camCtrl.clearFocusTarget();
+    }
+    afterSlideWalkTarget = null;
+    afterSlideInteract = null;
+  };
+
+  const startClimbUp = () => {
+    if (treehouseState !== 'ground' || activeStation || modalOpen !== 'none') return;
+    treehouseState = 'climbing';
+    treehouseAnimT = 0;
+    climbStepPlayed = 0;
+    climbStartPos.copy(playerPos);
+    walkTarget = null;
+    pendingInteract = null;
+    walkRing.visible = false;
+    afterSlideWalkTarget = null;
+    afterSlideInteract = null;
+    isGrounded = false;
+    playerVelY = 0;
+    playerYaw = Math.PI;
+    playSfx('step');
+  };
+
+  const startSlideDown = (nextWalk: THREE.Vector3 | null = null, nextInteract: Interactable | null = null) => {
+    if (treehouseState !== 'deck') return;
+    treehouseState = 'sliding';
+    treehouseAnimT = 0;
+    walkTarget = null;
+    pendingInteract = null;
+    walkRing.visible = false;
+    afterSlideWalkTarget = nextWalk;
+    afterSlideInteract = nextInteract;
+    isGrounded = false;
+    playerVelY = 0;
+    camCtrl.clearFocusTarget();
+    playSfx('surprise');
+    speakEnglish('Wheee!', { mode: 'click' });
+  };
+
   const hud = new WorldHud(
     {
       onOpenMap: () => openMap(),
@@ -168,12 +230,14 @@ export const worldPage: Page = (ctx) => {
   stage.append(hud.root);
 
   let lastFocusedBeforeModal: HTMLElement | null = null;
-  const getFocusableInModal = (): HTMLElement[] =>
-    Array.from(
-      modalRoot.querySelectorAll<HTMLElement>(
+  const getFocusableInModal = (): HTMLElement[] => {
+    const scope = modalRoot.querySelector('[role="dialog"]') ?? modalRoot;
+    return Array.from(
+      scope.querySelectorAll<HTMLElement>(
         'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ),
     ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  };
 
   const setBackgroundInert = (inert: boolean) => {
     (stage as HTMLElement & { inert?: boolean }).inert = inert;
@@ -203,7 +267,11 @@ export const worldPage: Page = (ctx) => {
     setBackgroundInert(false);
     if (!activeStation) {
       hud.root.hidden = false;
-      camCtrl.clearFocusTarget();
+      if (treehouseState === 'deck') {
+        camCtrl.setFocusTarget(treehouse.lookoutCameraPos, treehouse.lookoutLookAt);
+      } else {
+        camCtrl.clearFocusTarget();
+      }
     }
     const toRestore = lastFocusedBeforeModal;
     lastFocusedBeforeModal = null;
@@ -214,14 +282,61 @@ export const worldPage: Page = (ctx) => {
 
   const openAvatarDrawer = () => {
     if (activeStation) return;
+    resetTreehouseToGround(true);
     hud.root.hidden = true;
     walkTarget = null;
     pendingInteract = null;
     walkRing.visible = false;
-    // Gently frame the player in front of camera for instant 3D preview
-    const frontDir = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
-    const camPos = playerPos.clone().addScaledVector(frontDir, 5.4).add(new THREE.Vector3(1.1, 2.0, 0));
-    const lookAt = playerPos.clone().add(new THREE.Vector3(0.55, 1.35, 0));
+    // Frame player clearly from an unobstructed camera azimuth (never inside buildings/trees/mirror!)
+    const nearMirror = Math.hypot(playerPos.x - treehouse.mirrorStandPos.x, playerPos.z - treehouse.mirrorStandPos.z) < 4.5;
+    const candidateYaws = nearMirror
+      ? [0, camCtrl.yaw, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4]
+      : [camCtrl.yaw, 0, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4];
+
+    const isSegmentBlocked = (ax: number, az: number, bx: number, bz: number): boolean => {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      for (const c of collisions.colliders) {
+        const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - ax) * abx + (c.z - az) * abz) / lenSq));
+        const cx = ax + abx * t;
+        const cz = az + abz * t;
+        const minR = c.radius + 0.85;
+        if ((cx - c.x) * (cx - c.x) + (cz - c.z) * (cz - c.z) < minR * minR) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const camDir = new THREE.Vector3();
+    const rightDir = new THREE.Vector3();
+    const camPos = new THREE.Vector3();
+    const lookAt = new THREE.Vector3();
+    let chosenYaw = candidateYaws[0];
+    for (const yaw of candidateYaws) {
+      camDir.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+      rightDir.set(camDir.z, 0, -camDir.x);
+      camPos.copy(playerPos)
+        .addScaledVector(camDir, 5.6)
+        .addScaledVector(rightDir, 1.05)
+        .add(new THREE.Vector3(0, 1.85, 0));
+      if (!isSegmentBlocked(playerPos.x, playerPos.z, camPos.x, camPos.z)) {
+        chosenYaw = yaw;
+        break;
+      }
+    }
+    camDir.set(Math.sin(chosenYaw), 0, Math.cos(chosenYaw)).normalize();
+    rightDir.set(camDir.z, 0, -camDir.x);
+    camPos.copy(playerPos)
+      .addScaledVector(camDir, 5.6)
+      .addScaledVector(rightDir, 1.05)
+      .add(new THREE.Vector3(0, 1.85, 0));
+    lookAt.copy(playerPos)
+      .addScaledVector(rightDir, 0.72)
+      .add(new THREE.Vector3(0, 1.25, 0));
+    playerYaw = Math.atan2(camDir.x, camDir.z);
+    avatar.root.rotation.y = playerYaw;
     camCtrl.setFocusTarget(camPos, lookAt);
 
     openModalContent('avatar', createAvatarDrawer({
@@ -234,9 +349,6 @@ export const worldPage: Page = (ctx) => {
       onSpin: (delta) => {
         playerYaw += delta;
         avatar.root.rotation.y = playerYaw;
-        const dir = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw));
-        const cp = playerPos.clone().addScaledVector(dir, 5.4).add(new THREE.Vector3(1.1, 2.0, 0));
-        camCtrl.setFocusTarget(cp, playerPos.clone().add(new THREE.Vector3(0.55, 1.35, 0)));
       },
       onClose: () => closeModal(),
     }));
@@ -245,12 +357,18 @@ export const worldPage: Page = (ctx) => {
   const teleportToPad = (id: LandmarkId) => {
     closeModal();
     if (activeStation) exitActiveStation();
-    const pad = LANDMARK_PADS[id];
-    const tx = pad.x;
-    const tz = id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden'
-      ? pad.z + 5.2
-      : pad.z;
-    playerPos.set(tx, getTerrainHeight(tx, tz), tz);
+    resetTreehouseToGround(false);
+    camCtrl.clearFocusTarget();
+    if (id === 'treehouse') {
+      playerPos.copy(treehouse.ladderBottomPos);
+    } else {
+      const pad = LANDMARK_PADS[id];
+      const tx = pad.x;
+      const tz = id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden'
+        ? pad.z + 5.2
+        : pad.z;
+      playerPos.set(tx, getTerrainHeight(tx, tz), tz);
+    }
     walkTarget = null;
     pendingInteract = null;
     walkRing.visible = false;
@@ -269,9 +387,28 @@ export const worldPage: Page = (ctx) => {
         closeModal();
         const pad = LANDMARK_PADS[id];
         const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + 4), pad.z + 4);
-        walkTarget = pt;
-        walkRing.position.set(pt.x, pt.y + 0.14, pt.z);
-        walkRing.visible = true;
+        afterSlideInteract = null;
+        afterSlideWalkTarget = null;
+        if (treehouseState === 'deck') {
+          startSlideDown(pt, null);
+        } else if (treehouseState === 'climbing') {
+          treehouseState = 'sliding';
+          treehouseAnimT = 0;
+          walkTarget = null;
+          pendingInteract = null;
+          walkRing.visible = false;
+          afterSlideWalkTarget = pt;
+          isGrounded = false;
+          playerVelY = 0;
+          camCtrl.clearFocusTarget();
+          playSfx('surprise');
+        } else if (treehouseState === 'sliding') {
+          afterSlideWalkTarget = pt;
+        } else {
+          walkTarget = pt;
+          walkRing.position.set(pt.x, pt.y + 0.14, pt.z);
+          walkRing.visible = true;
+        }
         parrot.guideToward(pt);
       },
       onTeleportTo: (id) => teleportToPad(id),
@@ -297,6 +434,7 @@ export const worldPage: Page = (ctx) => {
   const enterStation = (station: WorldGameStation) => {
     if (activeStation) return;
     closeModal();
+    resetTreehouseToGround(true);
     activeStation = station;
     walkTarget = null;
     pendingInteract = null;
@@ -338,40 +476,100 @@ export const worldPage: Page = (ctx) => {
     parrot.group.visible = true;
     terrain.foamMesh.visible = true;
     hud.root.hidden = false;
+    sceneMgr.canvas.style.cursor = 'default';
     camCtrl.clearFocusTarget();
     hud.setWhistleVisible(avatar.hasFlair('whistleToot'));
   };
 
   const triggerJump = () => {
-    if (!isGrounded || activeStation || modalOpen !== 'none') return;
+    if (activeStation || modalOpen !== 'none') return;
+    if (treehouseState === 'climbing' || treehouseState === 'sliding') return;
+    if (treehouseState === 'deck') {
+      // Playfully leap off the treehouse deck down to the meadow clear of the slide chute!
+      treehouseState = 'ground';
+      camCtrl.clearFocusTarget();
+      playerPos.x = Math.min(playerPos.x, LANDMARK_PADS.treehouse.x + 0.6);
+      playerPos.z = Math.max(playerPos.z, LANDMARK_PADS.treehouse.z + 2.35);
+      playerVelY = 6.2;
+      isGrounded = false;
+      playSfx('surprise');
+      return;
+    }
+    if (!isGrounded) return;
     playerVelY = JUMP_VELOCITY;
     isGrounded = false;
     playSfx('step');
   };
 
   // Dynamic Open-World Quest Engine
-  const questDirector = new QuestDirector(living.villagers, {
-    onQuestChanged: (q) => hud.setQuest(q),
-    onQuestCompleted: (msg, newGear, progress) => {
-      treehouse.syncTrophies(progress);
-      celebrateTimer = 1.5;
-      if (newGear.length > 0) {
-        profile = loadProfile();
-        hud.showGearUnlocked(newGear);
-      } else {
-        hud.showToast(msg);
-      }
+  const questDirector = new QuestDirector(
+    living.villagers,
+    {
+      onQuestChanged: (q) => hud.setQuest(q),
+      onQuestCompleted: (msg, newGear, progress) => {
+        treehouse.syncTrophies(progress);
+        celebrateTimer = 1.5;
+        if (newGear.length > 0) {
+          profile = loadProfile();
+          hud.showGearUnlocked(newGear);
+        } else {
+          hud.showToast(msg);
+        }
+      },
+      onCarryChanged: (carrying) => { isCarrying = carrying; },
+      onPropsCleared: () => { pendingInteract = null; },
     },
-    onCarryChanged: (carrying) => { isCarrying = carrying; },
-    onPropsCleared: () => { pendingInteract = null; },
-  });
+    collisions,
+    jumpPlay.mushroomSpots,
+  );
   scene.add(questDirector.group);
 
-  const hammockPos = new THREE.Vector3(
-    LANDMARK_PADS.treehouse.x + 3.6,
-    LANDMARK_PADS.treehouse.height,
-    LANDMARK_PADS.treehouse.z + 2.2,
-  );
+  const hammockPos = treehouse.hammockPos;
+
+  const ladderInteractable: Interactable = {
+    id: 'treehouse-ladder',
+    label: '🪜 Subir al refugio',
+    object: treehouse.ladderObject,
+    radius: 3.4,
+    getPosition: (out?: THREE.Vector3) =>
+      out ? out.copy(treehouse.ladderBottomPos) : treehouse.ladderBottomPos.clone(),
+    onInteract: () => {
+      if (treehouseState === 'ground') startClimbUp();
+    },
+  };
+
+  const walkToLadderAndClimb = () => {
+    const ladderPos = treehouse.ladderBottomPos;
+    const d = Math.hypot(playerPos.x - ladderPos.x, playerPos.z - ladderPos.z);
+    if (d <= ladderInteractable.radius) {
+      startClimbUp();
+    } else {
+      walkTarget = ladderPos.clone();
+      pendingInteract = ladderInteractable;
+      walkRing.position.set(ladderPos.x, Math.max(ladderPos.y, 0.35) + 0.14, ladderPos.z);
+      walkRing.visible = true;
+    }
+  };
+
+  const slideInteractable: Interactable = {
+    id: 'treehouse-slide',
+    get label() {
+      return treehouseState === 'deck' ? '🛝 ¡Bajar por el tobogán!' : '🪜 Subir al refugio para el tobogán';
+    },
+    object: treehouse.slideObject,
+    radius: 4.5,
+    getPosition: (out?: THREE.Vector3) => {
+      const src = treehouseState === 'deck' ? treehouse.slideTopPos : treehouse.slideBottomPos;
+      return out ? out.copy(src) : src.clone();
+    },
+    onInteract: () => {
+      if (treehouseState === 'deck') {
+        startSlideDown();
+      } else if (treehouseState === 'ground') {
+        walkToLadderAndClimb();
+      }
+    },
+  };
 
   // Build full list of static + roaming interactables
   const buildStaticInteractables = (): Interactable[] => {
@@ -384,6 +582,8 @@ export const worldPage: Page = (ctx) => {
         getPosition: (out?: THREE.Vector3) => (out ? out.copy(st.position) : st.position.clone()),
         onInteract: () => enterStation(st),
       })),
+      ladderInteractable,
+      slideInteractable,
       {
         id: 'wardrobe-mirror',
         label: '🪞 Cambiar personaje y equipo',
@@ -443,12 +643,37 @@ export const worldPage: Page = (ctx) => {
 
   const input = new InputController(sceneMgr.canvas, camera, terrain.groundMesh, {
     onGroundClick: (pt) => {
+      if (treehouseState === 'climbing') return;
+      if (treehouseState === 'sliding') {
+        afterSlideWalkTarget = pt.clone();
+        afterSlideInteract = null;
+        return;
+      }
+      if (treehouseState === 'deck') {
+        startSlideDown(pt.clone(), null);
+        return;
+      }
       walkTarget = pt.clone();
       pendingInteract = null;
       walkRing.position.set(pt.x, Math.max(pt.y, 0.35) + 0.14, pt.z);
       walkRing.visible = true;
     },
     onInteractableClick: (item) => {
+      if (treehouseState === 'climbing' || treehouseState === 'sliding') return;
+      if (treehouseState === 'deck') {
+        if (item.id === 'treehouse-slide') {
+          startSlideDown();
+        } else if (item.id === 'treehouse-ladder') {
+          return;
+        } else {
+          startSlideDown(null, item);
+        }
+        return;
+      }
+      if (item.id === 'treehouse-slide') {
+        walkToLadderAndClimb();
+        return;
+      }
       const targetPos = item.getPosition();
       const d = Math.hypot(playerPos.x - targetPos.x, playerPos.z - targetPos.z);
       if (d <= item.radius) {
@@ -478,6 +703,7 @@ export const worldPage: Page = (ctx) => {
     onStationPointerClick: (ray) => activeStation?.onPointerClick?.(ray) ?? false,
     onStationPointerMove: (ray) => activeStation?.onPointerMove?.(ray) ?? null,
     onStationPointerDrag: (ray, phase) => activeStation?.onPointerDrag?.(ray, phase) ?? false,
+    onStationPointerCursor: (ray) => activeStation?.getPointerCursor?.(ray) ?? null,
     isStationActive: () => activeStation !== null,
     isModalOpen: () => modalOpen !== 'none',
   });
@@ -527,74 +753,179 @@ export const worldPage: Page = (ctx) => {
 
     let moving = false;
     if (!activeStation && modalOpen === 'none') {
-      const kb = input.getKeyboardMoveVector(camCtrl.yaw);
-      let vx = 0;
-      let vz = 0;
-
-      if (kb.x !== 0 || kb.z !== 0) {
-        walkTarget = null;
-        pendingInteract = null;
-        walkRing.visible = false;
-        vx = kb.x * WALK_SPEED;
-        vz = kb.z * WALK_SPEED;
+      if (treehouseState === 'climbing') {
+        const dur = reducedMotion ? 0.01 : 0.65;
+        treehouseAnimT = Math.min(1, treehouseAnimT + dt / dur);
+        const eased = 1 - Math.pow(1 - treehouseAnimT, 2);
+        playerPos.lerpVectors(climbStartPos, treehouse.deckStandPos, eased);
+        playerYaw = Math.PI;
         moving = true;
-      } else if (walkTarget) {
-        const dx = walkTarget.x - playerPos.x;
-        const dz = walkTarget.z - playerPos.z;
-        const dist = Math.hypot(dx, dz);
-        const stopRadius = pendingInteract ? Math.max(2.2, pendingInteract.radius * 0.72) : 0.45;
-        if (dist <= stopRadius) {
+        if (climbStepPlayed === 0 && treehouseAnimT >= 0.42) {
+          climbStepPlayed = 1;
+          playSfx('step');
+        } else if (climbStepPlayed === 1 && treehouseAnimT >= 0.8) {
+          climbStepPlayed = 2;
+          playSfx('step');
+        }
+        if (treehouseAnimT >= 1) {
+          treehouseState = 'deck';
           walkTarget = null;
           walkRing.visible = false;
-          if (pendingInteract) {
-            const act = pendingInteract;
-            pendingInteract = null;
-            act.onInteract();
+          playerPos.copy(treehouse.deckStandPos);
+          playerYaw = 0;
+          playerVelY = 0;
+          isGrounded = true;
+          celebrateTimer = 0.7;
+          playSfx('surprise');
+          camCtrl.setFocusTarget(treehouse.lookoutCameraPos, treehouse.lookoutLookAt);
+          parrot.guideToward(treehouse.deckStandPos.clone().add(new THREE.Vector3(1.5, 2.1, 0.3)));
+          hud.showToast('🏡 ¡Vistas desde Mi Refugio! Mira tus trofeos o baja por el tobogán 🛝.');
+        }
+        nearestInteract = null;
+        hud.setInteractPrompt(null);
+      } else if (treehouseState === 'sliding') {
+        const dur = reducedMotion ? 0.01 : 0.78;
+        treehouseAnimT = Math.min(1, treehouseAnimT + dt / dur);
+        const eased = treehouseAnimT < 0.5
+          ? 2 * treehouseAnimT * treehouseAnimT
+          : 1 - Math.pow(-2 * treehouseAnimT + 2, 2) / 2;
+        treehouse.getSlidePoint(eased, playerPos);
+        treehouse.getSlideTangent(eased, tmpSlideTan);
+        playerYaw = Math.atan2(tmpSlideTan.x, tmpSlideTan.z);
+        if (treehouseAnimT >= 1) {
+          treehouseState = 'ground';
+          playerPos.copy(treehouse.slideBottomPos);
+          playerVelY = 0;
+          isGrounded = true;
+          playSfx('pop');
+          const nextIt = afterSlideInteract;
+          const nextPt = afterSlideWalkTarget;
+          afterSlideInteract = null;
+          afterSlideWalkTarget = null;
+          if (nextIt) {
+            const tp = nextIt.getPosition();
+            const d = Math.hypot(playerPos.x - tp.x, playerPos.z - tp.z);
+            if (d <= nextIt.radius) {
+              nextIt.onInteract();
+            } else {
+              walkTarget = tp;
+              pendingInteract = nextIt;
+              walkRing.position.set(tp.x, Math.max(tp.y, 0.35) + 0.14, tp.z);
+              walkRing.visible = true;
+            }
+          } else if (nextPt) {
+            walkTarget = nextPt;
+            walkRing.position.set(nextPt.x, Math.max(nextPt.y, 0.35) + 0.14, nextPt.z);
+            walkRing.visible = true;
           }
-        } else {
-          vx = (dx / dist) * WALK_SPEED;
-          vz = (dz / dist) * WALK_SPEED;
+        }
+        nearestInteract = null;
+        hud.setInteractPrompt(null);
+      } else if (treehouseState === 'deck') {
+        const kb = input.getKeyboardMoveVector(camCtrl.yaw);
+        if (kb.x !== 0 || kb.z !== 0) {
+          const deckSpeed = WALK_SPEED * 0.42;
+          playerPos.x = Math.max(treehouse.deckMinX, Math.min(treehouse.deckMaxX, playerPos.x + kb.x * deckSpeed * dt));
+          playerPos.z = Math.max(treehouse.deckMinZ, Math.min(treehouse.deckMaxZ, playerPos.z + kb.z * deckSpeed * dt));
+          const desiredYaw = Math.atan2(kb.x, kb.z);
+          const diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          playerYaw += diff * Math.min(1, dt * 12);
           moving = true;
         }
-      }
-
-      if (moving) {
-        const resolved = collisions.resolveMovement(playerPos.x + vx * dt, playerPos.z + vz * dt);
-        playerPos.x = resolved.x;
-        playerPos.z = resolved.z;
-        const desiredYaw = Math.atan2(vx, vz);
-        let diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        playerYaw += diff * Math.min(1, dt * 12);
-      }
-
-      // Gravity & jump (with gentler bee-wings flutter!)
-      const groundY = getTerrainHeight(playerPos.x, playerPos.z);
-      const effectiveGravity = playerVelY < 0 && avatar.hasFlair('flutterJump') ? GRAVITY * 0.45 : GRAVITY;
-      playerVelY -= effectiveGravity * dt;
-      playerPos.y += playerVelY * dt;
-      if (playerPos.y <= groundY) {
-        playerPos.y = groundY;
+        playerPos.y = treehouse.deckY;
         playerVelY = 0;
         isGrounded = true;
-      }
+        nearestInteract = slideInteractable;
+        hud.setInteractPrompt(slideInteractable.label);
+      } else {
+        const kb = input.getKeyboardMoveVector(camCtrl.yaw);
+        let vx = 0;
+        let vz = 0;
 
-      // Find nearest interactable for contextual button prompt
-      let best: Interactable | null = null;
-      let bestDist = Infinity;
-      for (const it of allInteractables) {
-        if (it.id === 'parrot-buddy') continue;
-        const p = it.getPosition(tmpInteractPos);
-        const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-        if (d <= it.radius && d < bestDist) {
-          best = it;
-          bestDist = d;
+        if (kb.x !== 0 || kb.z !== 0) {
+          walkTarget = null;
+          pendingInteract = null;
+          walkRing.visible = false;
+          vx = kb.x * WALK_SPEED;
+          vz = kb.z * WALK_SPEED;
+          moving = true;
+        } else if (walkTarget) {
+          const dx = walkTarget.x - playerPos.x;
+          const dz = walkTarget.z - playerPos.z;
+          const dist = Math.hypot(dx, dz);
+          const stopRadius = pendingInteract ? Math.max(2.2, pendingInteract.radius * 0.72) : 0.45;
+          if (dist <= stopRadius) {
+            walkTarget = null;
+            walkRing.visible = false;
+            if (pendingInteract) {
+              const act = pendingInteract;
+              pendingInteract = null;
+              act.onInteract();
+            }
+          } else {
+            vx = (dx / dist) * WALK_SPEED;
+            vz = (dz / dist) * WALK_SPEED;
+            moving = true;
+          }
         }
+
+        if (moving && treehouseState === 'ground') {
+          const resolved = collisions.resolveMovement(playerPos.x + vx * dt, playerPos.z + vz * dt);
+          playerPos.x = resolved.x;
+          playerPos.z = resolved.z;
+          const desiredYaw = Math.atan2(vx, vz);
+          let diff = ((desiredYaw - playerYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          playerYaw += diff * Math.min(1, dt * 12);
+        }
+
+        // Gravity & jump (with gentler bee-wings flutter!)
+        if (treehouseState === 'ground') {
+          const groundY = getTerrainHeight(playerPos.x, playerPos.z);
+          const effectiveGravity = playerVelY < 0 && avatar.hasFlair('flutterJump') ? GRAVITY * 0.45 : GRAVITY;
+          playerVelY -= effectiveGravity * dt;
+          playerPos.y += playerVelY * dt;
+          if (playerPos.y <= groundY) {
+            playerPos.y = groundY;
+            playerVelY = 0;
+            isGrounded = true;
+          }
+        }
+
+        // Find nearest interactable for contextual button prompt
+        let best: Interactable | null = null;
+        let bestDist = Infinity;
+        for (const it of allInteractables) {
+          if (it.id === 'parrot-buddy' || it.id === 'treehouse-slide') continue;
+          const p = it.getPosition(tmpInteractPos);
+          const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
+          if (d <= it.radius && d < bestDist) {
+            best = it;
+            bestDist = d;
+          }
+        }
+        nearestInteract = best;
+        hud.setInteractPrompt(best ? best.label : null);
       }
-      nearestInteract = best;
-      hud.setInteractPrompt(best ? best.label : null);
     } else {
       nearestInteract = null;
       hud.setInteractPrompt(null);
+    }
+
+    // Playful Jump Stars & Bouncy Mushrooms
+    const checkJumpPlay = !activeStation && modalOpen === 'none' && treehouseState === 'ground';
+    const jp = jumpPlay.update(dt, elapsed, playerPos, playerVelY, isGrounded, checkJumpPlay, reducedMotion);
+    if (jp.bounced) {
+      playerVelY = jp.launchVelY;
+      isGrounded = false;
+      playSfx('surprise');
+    }
+    if (jp.starsCaught > 0) {
+      playSfx('coin');
+      if (jp.milestone) {
+        celebrateTimer = 1.0;
+        playSfx('levelUp');
+        hud.showToast(`⭐ ¡${jp.totalStars} estrellas atrapadas saltando!`);
+      }
     }
 
     // Update animated rigs & world systems
@@ -603,6 +934,10 @@ export const worldPage: Page = (ctx) => {
     if (celebrateTimer > 0) {
       celebrateTimer -= dt;
       avatar.update(dt, reducedMotion ? 'idle' : 'celebrate');
+    } else if (treehouseState === 'sliding') {
+      avatar.update(dt, 'jump');
+    } else if (treehouseState === 'climbing') {
+      avatar.update(dt, 'walk', 1.4);
     } else if (!isGrounded) {
       avatar.update(dt, 'jump');
     } else if (moving) {

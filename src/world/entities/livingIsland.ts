@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getTerrainHeight, LANDMARK_PADS } from '../engine/terrain';
+import { getRailwayPoints, getTerrainHeight, LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createBlobShadow, createSignSprite, INK_COLOR, toonMat } from '../engine/toonMaterials';
 
 export interface RoamingVillager {
@@ -92,41 +92,49 @@ export class LivingIsland {
   private readonly butterflies: { mesh: THREE.Group; base: THREE.Vector3; phase: number }[] = [];
   private readonly clouds: { mesh: THREE.Group; speed: number; radius: number; angle: number }[] = [];
   private readonly bobbingBoats: { mesh: THREE.Group; baseY: number; phase: number }[] = [];
+  private readonly collisions?: CollisionWorld;
+  private readonly trainPt = new THREE.Vector3();
+  private readonly trainTan = new THREE.Vector3();
 
-  constructor() {
-    // 1. Scenic looping miniature railway track passing right by Estación Central (z = -34)
-    const stationPad = LANDMARK_PADS.station;
-    const pts = [
-      new THREE.Vector3(stationPad.x, stationPad.height + 0.16, stationPad.z - 5.2),
-      new THREE.Vector3(24, getTerrainHeight(24, -36) + 0.2, -36),
-      new THREE.Vector3(38, getTerrainHeight(38, -22) + 0.2, -22),
-      new THREE.Vector3(41, getTerrainHeight(41, 2) + 0.2, 2),
-      new THREE.Vector3(36, Math.max(1.2, getTerrainHeight(36, 22) + 0.2), 22),
-      new THREE.Vector3(24, Math.max(1.2, getTerrainHeight(24, 32) + 0.2), 32),
-      new THREE.Vector3(8, 1.3, 25),
-      new THREE.Vector3(-12, 1.4, 24),
-      new THREE.Vector3(-33, Math.max(1.2, getTerrainHeight(-33, 18) + 0.2), 18),
-      new THREE.Vector3(-39, getTerrainHeight(-39, -6) + 0.2, -6),
-      new THREE.Vector3(-32, getTerrainHeight(-32, -28) + 0.2, -28),
-      new THREE.Vector3(-16, getTerrainHeight(-16, -37) + 0.2, -37),
-    ];
+  constructor(collisions?: CollisionWorld) {
+    this.collisions = collisions;
+    // 1. Scenic looping miniature railway track from shared terrain corridor
+    const pts = getRailwayPoints();
     this.trainCurve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.45);
 
-    const railGeo = new THREE.TubeGeometry(this.trainCurve, 128, 0.12, 5, true);
-    const railMesh = new THREE.Mesh(railGeo, toonMat(0x5d577e));
-    railMesh.receiveShadow = true;
-    this.group.add(railMesh);
+    // Two parallel steel rails offset +/- 0.42 perpendicular to curve tangent
+    const railSamples = 144;
+    const leftPts: THREE.Vector3[] = [];
+    const rightPts: THREE.Vector3[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3();
+    for (let i = 0; i < railSamples; i++) {
+      const t = i / railSamples;
+      const p = this.trainCurve.getPointAt(t);
+      const tan = this.trainCurve.getTangentAt(t);
+      side.crossVectors(up, tan).normalize();
+      leftPts.push(p.clone().addScaledVector(side, -0.42));
+      rightPts.push(p.clone().addScaledVector(side, 0.42));
+    }
+    const steelMat = toonMat(0x5d577e);
+    const leftCurve = new THREE.CatmullRomCurve3(leftPts, true, 'catmullrom', 0.4);
+    const rightCurve = new THREE.CatmullRomCurve3(rightPts, true, 'catmullrom', 0.4);
+    const leftRail = new THREE.Mesh(new THREE.TubeGeometry(leftCurve, 160, 0.065, 5, true), steelMat);
+    const rightRail = new THREE.Mesh(new THREE.TubeGeometry(rightCurve, 160, 0.065, 5, true), steelMat);
+    leftRail.receiveShadow = true;
+    rightRail.receiveShadow = true;
+    this.group.add(leftRail, rightRail);
 
     const sleeperMat = toonMat(0x8d5b34);
-    const sleeperGeo = new THREE.BoxGeometry(1.4, 0.12, 0.28);
-    const sleeperCount = 96;
+    const sleeperGeo = new THREE.BoxGeometry(1.48, 0.14, 0.28);
+    const sleeperCount = 128;
     for (let i = 0; i < sleeperCount; i++) {
       const t = i / sleeperCount;
       const p = this.trainCurve.getPointAt(t);
       const tan = this.trainCurve.getTangentAt(t);
       const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
-      sleeper.position.set(p.x, p.y - 0.08, p.z);
-      sleeper.lookAt(p.x + tan.x, p.y - 0.08, p.z + tan.z);
+      sleeper.position.set(p.x, p.y - 0.12, p.z);
+      sleeper.lookAt(p.x + tan.x, p.y - 0.12, p.z + tan.z);
       this.group.add(sleeper);
     }
 
@@ -163,7 +171,6 @@ export class LivingIsland {
 
     // Fixed pool of reusable smoke puffs to avoid per-second GPU churn
     const puffGeo = new THREE.SphereGeometry(0.32, 7, 7);
-    puffGeo.userData.shared = true;
     for (let i = 0; i < 16; i++) {
       const mesh = new THREE.Mesh(
         puffGeo,
@@ -186,12 +193,12 @@ export class LivingIsland {
       badge: number;
       pts: [number, number][];
     }[] = [
-      { id: 'v-fox', name: 'Alba', emoji: '🦊', body: 0xf58220, ear: 0xffd23f, hat: 'cap', glasses: false, badge: 2, pts: [[-5, 2], [-10, 4], [-6, 8]] },
-      { id: 'v-bear', name: 'Mateo', emoji: '🐻', body: 0x8d5b34, ear: 0x5d3a23, hat: 'none', glasses: true, badge: 3, pts: [[5, 3], [11, 2], [7, 8]] },
-      { id: 'v-frog', name: 'Bruno', emoji: '🐸', body: 0x2f9e44, ear: 0x52c46c, hat: 'crown', glasses: false, badge: 4, pts: [[4, 12], [11, 14], [7, 19]] },
-      { id: 'v-cat', name: 'Mishi', emoji: '🐱', body: 0xff9ecb, ear: 0xff6b9e, hat: 'none', glasses: false, badge: 5, pts: [[-10, -4], [-15, 2], [-12, -10]] },
-      { id: 'v-penguin', name: 'Leo', emoji: '🐧', body: 0x3b4d7a, ear: 0xfffaf0, hat: 'cap', glasses: true, badge: 6, pts: [[-6, 16], [0, 21], [5, 16]] },
-      { id: 'v-rabbit', name: 'Nico', emoji: '🐰', body: 0xe6e0f8, ear: 0xff9ecb, hat: 'crown', glasses: true, badge: 7, pts: [[10, -6], [16, -2], [12, 5]] },
+      { id: 'v-fox', name: 'Alba', emoji: '🦊', body: 0xf58220, ear: 0xffd23f, hat: 'cap', glasses: false, badge: 2, pts: [[-9.5, 2.5], [-13, 6], [-8, 10]] },
+      { id: 'v-bear', name: 'Mateo', emoji: '🐻', body: 0x8d5b34, ear: 0x5d3a23, hat: 'none', glasses: true, badge: 3, pts: [[9.5, 3], [14, 2.5], [10, 9]] },
+      { id: 'v-frog', name: 'Bruno', emoji: '🐸', body: 0x2f9e44, ear: 0x52c46c, hat: 'crown', glasses: false, badge: 4, pts: [[5, 11], [11.5, 12.5], [8, 15.5]] },
+      { id: 'v-cat', name: 'Mishi', emoji: '🐱', body: 0xff9ecb, ear: 0xff6b9e, hat: 'none', glasses: false, badge: 5, pts: [[-11, -3], [-16, 1.5], [-14, -10.5]] },
+      { id: 'v-penguin', name: 'Leo', emoji: '🐧', body: 0x3b4d7a, ear: 0xfffaf0, hat: 'cap', glasses: true, badge: 6, pts: [[-6, 12], [-1, 15], [4, 12]] },
+      { id: 'v-rabbit', name: 'Nico', emoji: '🐰', body: 0xe6e0f8, ear: 0xff9ecb, hat: 'crown', glasses: true, badge: 7, pts: [[11, -5.5], [17.5, -2], [13.5, 5.5]] },
     ];
 
     for (const def of villagerDefs) {
@@ -238,9 +245,9 @@ export class LivingIsland {
       rw.position.x = 0.18;
       bf.add(lw, rw);
       const base = new THREE.Vector3(
-        gPad.x + (Math.random() - 0.5) * 14,
+        gPad.x + (Math.random() - 0.5) * 16,
         gPad.height + 1.8 + Math.random() * 1.6,
-        gPad.z + (Math.random() - 0.5) * 14,
+        gPad.z + (Math.random() - 0.5) * 16,
       );
       bf.position.copy(base);
       this.group.add(bf);
@@ -262,15 +269,15 @@ export class LivingIsland {
         m.scale.y = 0.68;
         cloud.add(m);
       }
-      const radius = 34 + (i % 3) * 16;
+      const radius = 42 + (i % 3) * 18;
       const angle = (i / 9) * Math.PI * 2;
-      cloud.position.set(Math.cos(angle) * radius, 25 + (i % 3) * 4, Math.sin(angle) * radius);
+      cloud.position.set(Math.cos(angle) * radius, 27 + (i % 3) * 4, Math.sin(angle) * radius);
       this.group.add(cloud);
       this.clouds.push({ mesh: cloud, speed: 0.015 + (i % 3) * 0.008, radius, angle });
     }
 
     // 5. Distant bobbing sailboats
-    const boatSpots: [number, number][] = [[-26, 46], [28, 44], [48, -14]];
+    const boatSpots: [number, number][] = [[-32, 58], [34, 56], [62, -18]];
     boatSpots.forEach(([bx, bz], idx) => {
       const boat = new THREE.Group();
       const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 3.2), toonMat(0xc98e4c));
@@ -306,13 +313,18 @@ export class LivingIsland {
     // Move train along curve
     const trainDt = reducedMotion ? 0 : dt;
     if (this.trainMode === 'docking') {
-      const targetT = 0.0;
-      const diff = ((targetT - this.trainT + 1.5) % 1) - 0.5;
-      if (Math.abs(diff) < 0.012) {
+      if (reducedMotion) {
         this.trainT = 0;
         this.trainMode = 'parked';
       } else {
-        this.trainT = (this.trainT + Math.sign(diff) * Math.min(Math.abs(diff), 0.06 * dt) + 1) % 1;
+        const targetT = 0.0;
+        const diff = ((targetT - this.trainT + 1.5) % 1) - 0.5;
+        if (Math.abs(diff) < 0.012) {
+          this.trainT = 0;
+          this.trainMode = 'parked';
+        } else {
+          this.trainT = (this.trainT + Math.sign(diff) * Math.min(Math.abs(diff), 0.06 * dt) + 1) % 1;
+        }
       }
     } else if (this.trainMode === 'departing') {
       this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
@@ -324,10 +336,14 @@ export class LivingIsland {
       this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
     }
 
-    const tp = this.trainCurve.getPointAt(this.trainT);
-    const tangent = this.trainCurve.getTangentAt(this.trainT);
-    this.trainGroup.position.copy(tp);
-    this.trainGroup.lookAt(tp.x + tangent.x, tp.y + tangent.y, tp.z + tangent.z);
+    this.trainCurve.getPointAt(this.trainT, this.trainPt);
+    this.trainCurve.getTangentAt(this.trainT, this.trainTan);
+    this.trainGroup.position.copy(this.trainPt);
+    this.trainGroup.lookAt(
+      this.trainPt.x + this.trainTan.x,
+      this.trainPt.y + this.trainTan.y,
+      this.trainPt.z + this.trainTan.z,
+    );
 
     // Rising toon smoke puffs (reusing fixed pool)
     if (!reducedMotion) {
@@ -341,7 +357,11 @@ export class LivingIsland {
           slot.maxAge = 1.5;
           slot.vx = (Math.random() - 0.5) * 0.4;
           slot.vz = (Math.random() - 0.5) * 0.4;
-          slot.mesh.position.set(tp.x + tangent.x * 0.9, tp.y + 2.15, tp.z + tangent.z * 0.9);
+          slot.mesh.position.set(
+            this.trainPt.x + this.trainTan.x * 0.9,
+            this.trainPt.y + 2.15,
+            this.trainPt.z + this.trainTan.z * 0.9,
+          );
           slot.mesh.scale.setScalar(1);
           (slot.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85;
           slot.mesh.visible = true;
@@ -391,8 +411,13 @@ export class LivingIsland {
         v.targetIdx = (v.targetIdx + 1) % v.waypoints.length;
         v.pauseTimer = 1.6 + Math.random() * 2.2;
       } else {
-        const nx = v.group.position.x + (dx / d) * v.speed * dt;
-        const nz = v.group.position.z + (dz / d) * v.speed * dt;
+        let nx = v.group.position.x + (dx / d) * v.speed * dt;
+        let nz = v.group.position.z + (dz / d) * v.speed * dt;
+        if (this.collisions) {
+          const resolved = this.collisions.resolveMovement(nx, nz, 0.52);
+          nx = resolved.x;
+          nz = resolved.z;
+        }
         v.group.position.set(nx, getTerrainHeight(nx, nz) + Math.abs(Math.sin(elapsed * 7)) * 0.07, nz);
         v.group.lookAt(target.x, v.group.position.y, target.z);
       }

@@ -52,6 +52,7 @@ export class DetectiveStation3D implements WorldGameStation {
   private mistakes = 0;
 
   private readonly lineupGroup = new THREE.Group();
+  private readonly banner: THREE.Sprite;
   private readonly suspectMeshes = new Map<string, THREE.Group>();
   private animTime = 0;
 
@@ -68,7 +69,7 @@ export class DetectiveStation3D implements WorldGameStation {
     floor.receiveShadow = true;
     this.group.add(floor);
 
-    const banner = createSignSprite('🔎 Plaza de Pistas', {
+    this.banner = createSignSprite('🔎 Plaza de Pistas', {
       bg: '#fff3a8',
       fg: '#1f1b3d',
       width: 340,
@@ -76,8 +77,8 @@ export class DetectiveStation3D implements WorldGameStation {
       fontSize: 34,
       worldWidth: 4.5,
     });
-    banner.position.set(0, 4.9, -2.5);
-    this.group.add(banner);
+    this.banner.position.set(0, 4.9, -2.5);
+    this.group.add(this.banner);
 
     // Decorative magnifying arch
     const arch = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.22, 8, 20, Math.PI), toonMat(0xf5a800));
@@ -91,6 +92,7 @@ export class DetectiveStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.index = 0;
     this.done = false;
     this.earned = [];
@@ -100,6 +102,7 @@ export class DetectiveStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.ctx = null;
   }
 
@@ -146,14 +149,14 @@ export class DetectiveStation3D implements WorldGameStation {
       gBadge.position.set(0.58, 1.88, 0.35);
       g.add(gBadge);
     }
-    // 3D Hat
+    // 3D Hat seated cleanly on top of the circular animal face sprite
     if (s.hat === 'cap') {
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), toonMat(0x0e7490));
-      cap.position.y = 2.38;
+      cap.position.y = 2.52;
       g.add(cap);
     } else if (s.hat === 'crown') {
       const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.34, 6), toonMat(0xffd23f));
-      crown.position.y = 2.52;
+      crown.position.y = 2.66;
       g.add(crown);
     }
     // Snack badge + name/number plaque
@@ -246,6 +249,8 @@ export class DetectiveStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🔎 Plaza de Pistas',
         noun: 'Caso',
+        stationId: this.id,
+        earned: this.earned,
         index: CASES_PER_ROUND,
         total: CASES_PER_ROUND,
         onExit: () => ctx.exitStation(),
@@ -272,6 +277,8 @@ export class DetectiveStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🔎 Plaza de Pistas',
       noun: 'Caso',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: CASES_PER_ROUND,
       bubble: {
@@ -301,6 +308,7 @@ export class DetectiveStation3D implements WorldGameStation {
   }
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
+    if (!this.active || this.done) return null;
     const hits = raycaster.intersectObjects([...this.suspectMeshes.values()], true);
     if (hits.length === 0) return null;
     const suspectId = pickUserData<string>(hits[0].object, 'suspectId');
@@ -309,6 +317,7 @@ export class DetectiveStation3D implements WorldGameStation {
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
+    if (!this.active || this.done) return false;
     const hits = raycaster.intersectObjects([...this.suspectMeshes.values()], true);
     if (hits.length === 0) return false;
     const suspectId = pickUserData<string>(hits[0].object, 'suspectId');

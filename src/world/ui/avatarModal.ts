@@ -45,12 +45,74 @@ export interface AvatarModalOptions {
 
 export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   let tab: 'look' | 'gear' = 'look';
+  const shell = h('div', { class: 'world-drawer-shell' });
   const wrap = h('aside', {
     class: 'world-drawer',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': 'Vestidor de personaje',
   });
+
+  const spinLeftBtn = Button('⟲', {
+    variant: 'secondary',
+    className: 'wd-spin-btn',
+    ariaLabel: 'Girar personaje izquierda',
+    onClick: () => {
+      playSfx('pop');
+      opts.onSpin(-0.65);
+    },
+  });
+  spinLeftBtn.setAttribute('tabindex', '-1');
+  spinLeftBtn.setAttribute('aria-hidden', 'true');
+
+  const spinRightBtn = Button('⟳', {
+    variant: 'secondary',
+    className: 'wd-spin-btn',
+    ariaLabel: 'Girar personaje derecha',
+    onClick: () => {
+      playSfx('pop');
+      opts.onSpin(0.65);
+    },
+  });
+  spinRightBtn.setAttribute('tabindex', '-1');
+  spinRightBtn.setAttribute('aria-hidden', 'true');
+
+  const spinBar = h(
+    'div',
+    { class: 'wd-spin-bar', 'aria-hidden': 'true' },
+    spinLeftBtn,
+    spinRightBtn,
+  );
+
+  const spinStage = h('div', { class: 'wd-spin-stage', role: 'presentation' }, spinBar);
+  let dragging = false;
+  let lastX = 0;
+
+  spinStage.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+    dragging = true;
+    lastX = e.clientX;
+    spinStage.classList.add('wd-spin-stage--dragging');
+    spinStage.setPointerCapture(e.pointerId);
+  });
+  spinStage.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    if (dx !== 0) opts.onSpin(dx * 0.014);
+  });
+  const endDrag = (e: PointerEvent) => {
+    if (!dragging) return;
+    dragging = false;
+    spinStage.classList.remove('wd-spin-stage--dragging');
+    if (spinStage.hasPointerCapture(e.pointerId)) {
+      spinStage.releasePointerCapture(e.pointerId);
+    }
+  };
+  spinStage.addEventListener('pointerup', endDrag);
+  spinStage.addEventListener('pointercancel', endDrag);
+
+  shell.append(spinStage, wrap);
 
   const apply = (fn: (p: PlayerProfile) => void) => {
     const next = updateProfile((p) => {
@@ -188,5 +250,5 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   };
 
   render();
-  return wrap;
+  return shell;
 }

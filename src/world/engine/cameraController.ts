@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
-const DEFAULT_PITCH = 0.56;
-const DEFAULT_DISTANCE = 17.5;
-const MIN_DISTANCE = 10.5;
-const MAX_DISTANCE = 25;
+const DEFAULT_PITCH = 0.58;
+const DEFAULT_DISTANCE = 21.0;
+const MIN_DISTANCE = 11.5;
+const MAX_DISTANCE = 30.0;
 
 export class CameraController {
   readonly camera: THREE.PerspectiveCamera;

@@ -48,6 +48,7 @@ export class GardenStation3D implements WorldGameStation {
   private mistakes = 0;
 
   private readonly bedsGroup = new THREE.Group();
+  private readonly banner: THREE.Sprite;
   private readonly packetsGroup = new THREE.Group();
   private readonly packetMeshes = new Map<number, THREE.Group>();
   private readonly beeSprite: THREE.Sprite;
@@ -66,7 +67,7 @@ export class GardenStation3D implements WorldGameStation {
     bed.receiveShadow = true;
     this.group.add(bed);
 
-    const banner = createSignSprite('🌷 Jardín de Maya', {
+    this.banner = createSignSprite('🌷 Jardín de Maya', {
       bg: '#bdf5d2',
       fg: '#17734b',
       width: 340,
@@ -74,11 +75,11 @@ export class GardenStation3D implements WorldGameStation {
       fontSize: 34,
       worldWidth: 4.4,
     });
-    banner.position.set(0, 4.6, -1.5);
-    this.group.add(banner);
+    this.banner.position.set(0, 4.6, -1.5);
+    this.group.add(this.banner);
 
     this.beeSprite = createSignSprite('🐝', { bg: '#ffd23f', width: 112, height: 112, shape: 'circle', fontSize: 64, worldWidth: 1.3 });
-    this.beeSprite.position.set(0, 3.0, -1.0);
+    this.beeSprite.position.set(0, 2.42, -1.0);
     this.group.add(this.beeSprite);
 
     this.group.add(this.bedsGroup, this.packetsGroup);
@@ -88,6 +89,7 @@ export class GardenStation3D implements WorldGameStation {
   enter(ctx: StationContext): void {
     this.ctx = ctx;
     this.active = true;
+    this.banner.visible = false;
     this.index = 0;
     this.done = false;
     this.earned = [];
@@ -97,6 +99,7 @@ export class GardenStation3D implements WorldGameStation {
 
   exit(): void {
     this.active = false;
+    this.banner.visible = true;
     this.ctx = null;
   }
 
@@ -141,7 +144,7 @@ export class GardenStation3D implements WorldGameStation {
         blossom.castShadow = true;
         g.add(stem, blossom);
       } else {
-        this.beeSprite.position.set(x, 3.0, -1.0);
+        this.beeSprite.position.set(x, 2.42, -1.0);
       }
 
       const plaque = createSignSprite(val === null ? '?' : String(val), {
@@ -229,6 +232,8 @@ export class GardenStation3D implements WorldGameStation {
       renderStationHud(ctx.hudRoot, {
         title: '🌷 Jardín de Maya',
         noun: 'Maceta',
+        stationId: this.id,
+        earned: this.earned,
         index: GARDEN_LENGTH,
         total: GARDEN_LENGTH,
         onExit: () => ctx.exitStation(),
@@ -255,6 +260,8 @@ export class GardenStation3D implements WorldGameStation {
     renderStationHud(ctx.hudRoot, {
       title: '🌷 Jardín de Maya',
       noun: 'Maceta',
+      stationId: this.id,
+      earned: this.earned,
       index: this.index,
       total: GARDEN_LENGTH,
       bubble: {
@@ -292,7 +299,7 @@ export class GardenStation3D implements WorldGameStation {
 
   update(dt: number): void {
     this.animTime += dt;
-    this.beeSprite.position.y = 2.95 + Math.sin(this.animTime * 4) * 0.22;
+    this.beeSprite.position.y = 2.42 + Math.sin(this.animTime * 4) * 0.22;
     this.packetMeshes.forEach((g) => {
       g.position.y = Math.sin(this.animTime * 2.5 + Number(g.userData.choice)) * 0.08;
     });
