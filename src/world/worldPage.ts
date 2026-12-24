@@ -309,6 +309,13 @@ export const worldPage: Page = (ctx) => {
       return false;
     };
 
+    const isPortrait = window.innerWidth <= 720 || window.innerHeight > window.innerWidth * 1.1;
+    const camDist = isPortrait ? 6.5 : 5.6;
+    const sideOffset = isPortrait ? 0 : 1.05;
+    const camHeight = isPortrait ? 1.6 : 1.85;
+    const lookSideOffset = isPortrait ? 0 : 0.72;
+    const lookHeight = isPortrait ? 0.0 : 1.25;
+
     const camDir = new THREE.Vector3();
     const rightDir = new THREE.Vector3();
     const camPos = new THREE.Vector3();
@@ -318,9 +325,9 @@ export const worldPage: Page = (ctx) => {
       camDir.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
       rightDir.set(camDir.z, 0, -camDir.x);
       camPos.copy(playerPos)
-        .addScaledVector(camDir, 5.6)
-        .addScaledVector(rightDir, 1.05)
-        .add(new THREE.Vector3(0, 1.85, 0));
+        .addScaledVector(camDir, camDist)
+        .addScaledVector(rightDir, sideOffset)
+        .add(new THREE.Vector3(0, camHeight, 0));
       if (!isSegmentBlocked(playerPos.x, playerPos.z, camPos.x, camPos.z)) {
         chosenYaw = yaw;
         break;
@@ -329,12 +336,12 @@ export const worldPage: Page = (ctx) => {
     camDir.set(Math.sin(chosenYaw), 0, Math.cos(chosenYaw)).normalize();
     rightDir.set(camDir.z, 0, -camDir.x);
     camPos.copy(playerPos)
-      .addScaledVector(camDir, 5.6)
-      .addScaledVector(rightDir, 1.05)
-      .add(new THREE.Vector3(0, 1.85, 0));
+      .addScaledVector(camDir, camDist)
+      .addScaledVector(rightDir, sideOffset)
+      .add(new THREE.Vector3(0, camHeight, 0));
     lookAt.copy(playerPos)
-      .addScaledVector(rightDir, 0.72)
-      .add(new THREE.Vector3(0, 1.25, 0));
+      .addScaledVector(rightDir, lookSideOffset)
+      .add(new THREE.Vector3(0, lookHeight, 0));
     playerYaw = Math.atan2(camDir.x, camDir.z);
     avatar.root.rotation.y = playerYaw;
     camCtrl.setFocusTarget(camPos, lookAt);

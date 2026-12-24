@@ -462,11 +462,19 @@ body:has(.app--world) .voice-bubble--floating {
 }
 
 /* Wardrobe Side Drawer (leaves 3D hero visible!) */
+.app--world:has(.world-drawer-shell) .topbar {
+  opacity: 0;
+  pointer-events: none;
+}
 .world-drawer-shell {
   position: fixed;
   inset: 0;
   z-index: 50;
   pointer-events: none;
+}
+.wd-handle,
+.wd-cat-bar {
+  display: none;
 }
 .wd-spin-stage {
   position: fixed;
@@ -730,7 +738,74 @@ body:has(.app--world) .voice-bubble--floating {
   .st-hud__bar { border-radius: var(--radius-lg); padding: 6px var(--space-2); gap: var(--space-2); }
   .st-hud__id { justify-content: center; gap: var(--space-2); }
   .st-track { gap: 0.45rem; }
-  .wd-spin-stage { display: none; }
+  .wd-spin-stage {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: min(44vh, 21.5rem);
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 var(--space-3) var(--space-3);
+  }
+  .wd-spin-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .wd-spin-btn {
+    width: 2.7rem;
+    height: 2.7rem;
+    min-height: 2.7rem;
+    font-size: 1.35rem;
+  }
+  .world-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: min(44vh, 21.5rem);
+    border-radius: 1.4rem 1.4rem 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 0.45rem var(--space-3) max(var(--space-2), env(safe-area-inset-bottom));
+    gap: 0.4rem;
+  }
+  .wd-handle {
+    display: block;
+    width: 2.6rem;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: rgb(31 27 61 / 0.22);
+    margin: 0 auto 2px;
+    flex-shrink: 0;
+  }
+  .wd-head h2 { font-size: var(--text-md); }
+  .wd-head-spin,
+  .wd-tabs { display: none; }
+  .wd-cat-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    white-space: nowrap;
+    padding-bottom: 2px;
+    flex-shrink: 0;
+    scrollbar-width: none;
+  }
+  .wd-cat-bar::-webkit-scrollbar { display: none; }
+  .wd-cat-chip { flex-shrink: 0; }
+  .wd-body { gap: var(--space-2); padding-right: 2px; }
+  .world-drawer:not([data-mobile-cat="equipo"]) .wd-group { display: none; }
+  .world-drawer[data-mobile-cat="piel"] .wd-group[data-cat="piel"],
+  .world-drawer[data-mobile-cat="pelo"] .wd-group[data-cat="pelo"],
+  .world-drawer[data-mobile-cat="ropa"] .wd-group[data-cat="ropa"],
+  .world-drawer[data-mobile-cat="gafas"] .wd-group[data-cat="gafas"],
+  .world-drawer[data-mobile-cat="loro"] .wd-group[data-cat="loro"] { display: flex; }
+  .wd-swatch { width: 2.15rem; height: 2.15rem; }
+  .wd-gear-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wd-foot { padding-top: 2px; }
+  .wd-foot .btn { min-height: 2.35rem; padding: 4px var(--space-5); font-size: var(--text-sm); }
 }
 @media (prefers-reduced-motion: reduce) {
   .wh-interact-btn,

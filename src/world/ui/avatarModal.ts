@@ -43,8 +43,20 @@ export interface AvatarModalOptions {
   onClose(): void;
 }
 
+type MobileCategory = 'piel' | 'pelo' | 'ropa' | 'gafas' | 'loro' | 'equipo';
+
+const MOBILE_CATS: readonly { id: MobileCategory; label: string }[] = [
+  { id: 'piel', label: 'Piel' },
+  { id: 'pelo', label: 'Pelo' },
+  { id: 'ropa', label: 'Ropa' },
+  { id: 'gafas', label: 'Gafas' },
+  { id: 'loro', label: '🦜 Loro' },
+  { id: 'equipo', label: '🎒 Equipo' },
+];
+
 export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   let tab: 'look' | 'gear' = 'look';
+  let mobileCat: MobileCategory = 'piel';
   const shell = h('div', { class: 'world-drawer-shell' });
   const wrap = h('aside', {
     class: 'world-drawer',
@@ -128,8 +140,14 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     render();
   };
 
-  const swatchRow = (label: string, colors: readonly string[], selected: number, onPick: (idx: number) => void) =>
-    h('div', { class: 'wd-group' },
+  const swatchRow = (
+    label: string,
+    colors: readonly string[],
+    selected: number,
+    onPick: (idx: number) => void,
+    cat?: MobileCategory,
+  ) =>
+    h('div', { class: 'wd-group', 'data-cat': cat },
       h('p', { class: 'wd-label' }, label),
       h('div', { class: 'wd-swatches' },
         ...colors.map((hex, idx) => h('button', {
@@ -142,8 +160,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
         }))));
 
   const renderLook = (p: PlayerProfile) => h('div', { class: 'wd-body' },
-    swatchRow('Piel', SKIN_TONES, p.avatar.skinTone, (i) => apply((x) => { x.avatar.skinTone = i; })),
-    h('div', { class: 'wd-group' },
+    swatchRow('Piel', SKIN_TONES, p.avatar.skinTone, (i) => apply((x) => { x.avatar.skinTone = i; }), 'piel'),
+    h('div', { class: 'wd-group', 'data-cat': 'pelo' },
       h('p', { class: 'wd-label' }, 'Peinado'),
       h('div', { class: 'wd-chips' },
         ...HAIR_STYLES.map((style) => Button(HAIR_LABELS[style], {
@@ -151,8 +169,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
           className: 'btn--mini',
           onClick: () => apply((x) => { x.avatar.hairStyle = style; }),
         })))),
-    swatchRow('Color de pelo', HAIR_COLORS, p.avatar.hairColor, (i) => apply((x) => { x.avatar.hairColor = i; })),
-    h('div', { class: 'wd-group' },
+    swatchRow('Color de pelo', HAIR_COLORS, p.avatar.hairColor, (i) => apply((x) => { x.avatar.hairColor = i; }), 'pelo'),
+    h('div', { class: 'wd-group', 'data-cat': 'ropa' },
       h('p', { class: 'wd-label' }, 'Ropa'),
       h('div', { class: 'wd-chips' },
         ...OUTFIT_STYLES.map((style) => Button(OUTFIT_LABELS[style], {
@@ -160,16 +178,16 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
           className: 'btn--mini',
           onClick: () => apply((x) => { x.avatar.outfitStyle = style; }),
         })))),
-    swatchRow('Color de arriba', CLOTHING_COLORS, p.avatar.shirtColor, (i) => apply((x) => { x.avatar.shirtColor = i; })),
-    swatchRow('Color de abajo', CLOTHING_COLORS, p.avatar.pantsColor, (i) => apply((x) => { x.avatar.pantsColor = i; })),
-    h('div', { class: 'wd-group' },
+    swatchRow('Color de arriba', CLOTHING_COLORS, p.avatar.shirtColor, (i) => apply((x) => { x.avatar.shirtColor = i; }), 'ropa'),
+    swatchRow('Color de abajo', CLOTHING_COLORS, p.avatar.pantsColor, (i) => apply((x) => { x.avatar.pantsColor = i; }), 'ropa'),
+    h('div', { class: 'wd-group', 'data-cat': 'gafas' },
       h('p', { class: 'wd-label' }, 'Gafas'),
       Button(p.avatar.glasses ? '👓 Con gafas' : '😊 Sin gafas', {
         variant: p.avatar.glasses ? 'primary' : 'ghost',
         className: 'btn--mini',
         onClick: () => apply((x) => { x.avatar.glasses = !x.avatar.glasses; }),
       })),
-    h('div', { class: 'wd-group' },
+    h('div', { class: 'wd-group', 'data-cat': 'loro' },
       h('p', { class: 'wd-label' }, '🦜 Color de Loro'),
       h('div', { class: 'wd-chips' },
         ...PARROT_SCHEMES.map((s, idx) => Button(PARROT_LABELS[idx] ?? s.id, {
@@ -222,24 +240,46 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
 
   const render = () => {
     const p = loadProfile();
+    const activeCat: MobileCategory = tab === 'gear' ? 'equipo' : mobileCat;
+    wrap.dataset.mobileCat = activeCat;
     wrap.replaceChildren(
+      h('div', { class: 'wd-handle', 'aria-hidden': 'true' }),
       h('div', { class: 'wd-head' },
         h('h2', {}, '🪞 Mi personaje'),
         h('div', { class: 'wd-head-btns' },
-          Button('⟲', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
-          Button('⟳', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
+          Button('⟲', { variant: 'ghost', className: 'btn--mini wd-head-spin', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
+          Button('⟳', { variant: 'ghost', className: 'btn--mini wd-head-spin', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
           Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar vestidor', onClick: () => opts.onClose() }))),
       h('div', { class: 'wd-tabs' },
         Button('🎨 Aspecto', {
           variant: tab === 'look' ? 'primary' : 'ghost',
           className: 'btn--mini',
-          onClick: () => { tab = 'look'; render(); },
+          onClick: () => {
+            tab = 'look';
+            if (mobileCat === 'equipo') mobileCat = 'piel';
+            render();
+          },
         }),
         Button('🎒 Equipo', {
           variant: tab === 'gear' ? 'primary' : 'ghost',
           className: 'btn--mini',
-          onClick: () => { tab = 'gear'; render(); },
+          onClick: () => {
+            tab = 'gear';
+            mobileCat = 'equipo';
+            render();
+          },
         })),
+      h('div', { class: 'wd-cat-bar', role: 'tablist', 'aria-label': 'Categorías' },
+        ...MOBILE_CATS.map((cat) => Button(cat.label, {
+          variant: activeCat === cat.id ? 'primary' : 'ghost',
+          className: 'btn--mini wd-cat-chip',
+          onClick: () => {
+            playSfx('pop');
+            mobileCat = cat.id;
+            tab = cat.id === 'equipo' ? 'gear' : 'look';
+            render();
+          },
+        }))),
       tab === 'look' ? renderLook(p) : renderGear(p),
       h('div', { class: 'wd-foot' },
         Button('✅ ¡Listo!', {
