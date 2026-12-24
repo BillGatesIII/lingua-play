@@ -23,19 +23,30 @@ body:has(.app--world) .voice-bubble--floating {
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
   padding: 3px var(--space-3);
   border-radius: var(--radius-pill);
   border: var(--border);
   background: rgb(255 250 240 / 0.94);
   box-shadow: var(--shadow-sm);
   margin: 0;
-  width: auto;
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  white-space: nowrap;
+}
+.app--world .topbar .logo {
+  white-space: nowrap;
+}
+.app--world .topbar .toolbar {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
 }
 .app--world .topbar .btn {
   min-height: 2.1rem;
   padding: 2px var(--space-3);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 .app--world .main {
   max-width: none;
@@ -682,8 +693,23 @@ body:has(.app--world) .voice-bubble--floating {
 }
 
 @media (max-width: 720px) {
-  .app--world .topbar { top: var(--space-1); left: 50%; transform: translateX(-50%); padding: 2px var(--space-2); }
-  .wh-cluster { top: 2.8rem; max-width: 48vw; }
+  .app--world .topbar {
+    top: var(--space-1);
+    left: 50%;
+    transform: translateX(-50%);
+    gap: var(--space-2);
+    padding: 2px var(--space-2) 2px var(--space-3);
+    max-width: calc(100vw - 16px);
+  }
+  .app--world .topbar .logo { font-size: var(--text-md); }
+  .app--world .topbar .toolbar { gap: var(--space-1); }
+  .app--world .topbar .btn {
+    min-height: 1.9rem;
+    padding: 2px var(--space-2);
+    font-size: 0.78rem;
+  }
+  .wh-cluster { top: 3.2rem; max-width: 48vw; }
+  .wh-cluster--tr { max-width: min(14.5rem, calc(100vw - 6.8rem)); }
   .wh-pill { font-size: 0.7rem; padding: 3px 8px; min-height: 1.95rem; }
   .wh-quest-dock {
     bottom: 4.1rem;
