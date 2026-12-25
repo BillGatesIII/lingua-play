@@ -17,17 +17,44 @@ export interface WorldHudCallbacks {
   onInteractPrompt(): void;
 }
 
+function questIcon(quest: DynamicQuest): string {
+  switch (quest.kind) {
+    case 'delivery':
+      return quest.productEmoji || '📦';
+    case 'treasure-hunt':
+      return quest.rewardEmoji || '💎';
+    case 'wild-chameleon':
+      return '🦎';
+    case 'village-mystery':
+      return '🔎';
+    case 'stepping-stones':
+      return '🔢';
+    case 'runaway-sign':
+      return quest.wordEmoji || '🪧';
+  }
+}
+
 export class WorldHud {
   readonly root = h('div', { class: 'world-hud' });
   readonly hoverTip = h('div', { class: 'world-hover-tip', hidden: true });
   private readonly questDock: HTMLElement;
-  private readonly questPill = h('button', { type: 'button', class: 'wh-quest-pill' });
+  private readonly questIconEl = h('span', { class: 'wh-quest-pill__icon', 'aria-hidden': 'true' });
+  private readonly questTitleEl = h('span', { class: 'wh-quest-pill__title' });
+  private readonly questPill = h(
+    'button',
+    { type: 'button', class: 'wh-quest-pill' },
+    this.questIconEl,
+    h('span', { class: 'wh-quest-pill__body' },
+      h('span', { class: 'wh-quest-pill__eyebrow' }, 'Misión activa'),
+      this.questTitleEl),
+    h('span', { class: 'wh-quest-pill__arrow', 'aria-hidden': 'true' }, '›'));
   private readonly moodBtn: HTMLButtonElement;
   private readonly interactBtn = h('button', { type: 'button', class: 'wh-interact-btn', hidden: true });
   private readonly interactLive = h('span', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   private readonly whistleBtn: HTMLButtonElement;
   private readonly toast = h('div', { class: 'wh-toast', role: 'status', 'aria-live': 'polite', hidden: true });
   private lastInteractLabel: string | null = null;
+  private lastQuestId: string | null = null;
   private toastTimer: number | null = null;
 
   constructor(callbacks: WorldHudCallbacks, initialMood: IslandMood) {
@@ -111,13 +138,21 @@ export class WorldHud {
   setQuest(quest: DynamicQuest | null): void {
     if (!quest) {
       this.questDock.hidden = true;
-      this.questPill.hidden = true;
+      this.lastQuestId = null;
       return;
     }
     this.questDock.hidden = false;
-    this.questPill.hidden = false;
-    this.questPill.textContent = `⭐ Misión: ${quest.title.es} · 🦜`;
+    this.questIconEl.textContent = questIcon(quest);
+    this.questTitleEl.textContent = quest.title.es;
     this.questPill.title = quest.prompt.es;
+    this.questPill.setAttribute('aria-label', `Misión activa: ${quest.title.es}. ${quest.prompt.es}`);
+    if (quest.id !== this.lastQuestId) {
+      this.lastQuestId = quest.id;
+      this.questPill.classList.remove('wh-quest-pill--new');
+      // Force reflow so switching directly between two quests replays the pulse.
+      void this.questPill.offsetWidth;
+      this.questPill.classList.add('wh-quest-pill--new');
+    }
   }
 
   setInteractPrompt(label: string | null): void {
@@ -126,11 +161,13 @@ export class WorldHud {
     if (!label) {
       this.interactBtn.hidden = true;
       this.interactLive.textContent = '';
+      this.root.classList.remove('world-hud--interact');
       return;
     }
     this.interactBtn.hidden = false;
     this.interactBtn.textContent = `▶ ${label}`;
     this.interactLive.textContent = label;
+    this.root.classList.add('world-hud--interact');
   }
 
   setHoverTip(label: string | null, x: number, y: number): void {
