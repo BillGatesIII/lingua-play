@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/BillGatesIII/lingua-play/compare/lingua-play-v0.2.0...lingua-play-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* Isla Lingua 3D open world, customizable avatar, gear, dynamic quests & visual check ([#19](https://github.com/BillGatesIII/lingua-play/issues/19)) ([8537469](https://github.com/BillGatesIII/lingua-play/commit/85374694147a3ea853db70113abd6bb93bde41ff))
+* **world:** polish 3D island, chameleon, kitchen slicing, treehouse, HUD & controls ([#21](https://github.com/BillGatesIII/lingua-play/issues/21)) ([f9653ea](https://github.com/BillGatesIII/lingua-play/commit/f9653ea09e1b008815a40b97ada5ceb9ff546e2b))
+* **world:** polish HUD, mobile topbar & avatar bottom sheet ([#22](https://github.com/BillGatesIII/lingua-play/issues/22)) ([e842e98](https://github.com/BillGatesIII/lingua-play/commit/e842e9861d327d0e05e533cbee16cc026c33cede))
+
 ## [0.2.0](https://github.com/BillGatesIII/lingua-play/compare/lingua-play-v0.1.0...lingua-play-v0.2.0) (2026-12-19)
 
 
