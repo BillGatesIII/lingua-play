@@ -57,7 +57,9 @@ const MOBILE_CATS: readonly { id: MobileCategory; label: string }[] = [
 
 export const BOTTOM_SHEET_MEDIA = '(max-width: 720px) and (min-height: 480px)';
 
-export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
+export type AvatarDrawerElement = HTMLElement & { dispose(): void };
+
+export function createAvatarDrawer(opts: AvatarModalOptions): AvatarDrawerElement {
   let tab: 'look' | 'gear' = 'look';
   let mobileCat: MobileCategory = 'piel';
   let lastLookCat: LookCategory = 'piel';
@@ -102,11 +104,7 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   const sheetQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(BOTTOM_SHEET_MEDIA)
     : null;
-  const syncSpinBarA11y = (fromEvent = false) => {
-    if (fromEvent && !shell.isConnected) {
-      sheetQuery?.removeEventListener?.('change', onSheetQueryChange);
-      return;
-    }
+  const syncSpinBarA11y = () => {
     const mobileSheet = sheetQuery?.matches ?? false;
     if (mobileSheet) {
       spinBar.removeAttribute('aria-hidden');
@@ -122,9 +120,11 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
       spinRightBtn.setAttribute('aria-hidden', 'true');
     }
   };
-  const onSheetQueryChange = () => syncSpinBarA11y(true);
-  syncSpinBarA11y(false);
-  sheetQuery?.addEventListener?.('change', onSheetQueryChange);
+  syncSpinBarA11y();
+  sheetQuery?.addEventListener?.('change', syncSpinBarA11y);
+  const dispose = () => {
+    sheetQuery?.removeEventListener?.('change', syncSpinBarA11y);
+  };
 
   const spinStage = h('div', { class: 'wd-spin-stage', role: 'presentation' }, spinBar);
   let dragging = false;
@@ -365,5 +365,5 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   };
 
   render(false);
-  return shell;
+  return Object.assign(shell, { dispose });
 }

@@ -28,7 +28,7 @@ import { TrainStation3D } from './games/station3d';
 import { WordsStation3D } from './games/words3d';
 import { QuestDirector } from './quests/questDirector';
 import { createAlbumModal } from './ui/albumModal';
-import { createAvatarDrawer } from './ui/avatarModal';
+import { BOTTOM_SHEET_MEDIA, createAvatarDrawer } from './ui/avatarModal';
 import { createMapModal } from './ui/mapModal';
 import { WorldHud } from './ui/worldHud';
 
@@ -263,7 +263,11 @@ export const worldPage: Page = (ctx) => {
   };
 
   let avatarDrawerYaw: number | null = null;
-  const isBottomSheetLayout = () => window.innerWidth <= 720 && window.innerHeight >= 480;
+  let modalCleanup: (() => void) | null = null;
+  const isBottomSheetLayout = () =>
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia(BOTTOM_SHEET_MEDIA).matches
+      : window.innerWidth <= 720 && window.innerHeight >= 480;
 
   const applyAvatarDrawerCamera = (chosenYaw: number) => {
     const bottomSheet = isBottomSheetLayout();
@@ -294,7 +298,9 @@ export const worldPage: Page = (ctx) => {
   };
   window.addEventListener('resize', onAvatarResize);
 
-  const openModalContent = (nextModal: 'avatar' | 'map' | 'album', el: HTMLElement) => {
+  const openModalContent = (nextModal: 'avatar' | 'map' | 'album', el: HTMLElement, cleanup?: () => void) => {
+    modalCleanup?.();
+    modalCleanup = cleanup ?? null;
     if (modalOpen === 'none') {
       lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
@@ -306,6 +312,8 @@ export const worldPage: Page = (ctx) => {
 
   const closeModal = () => {
     if (modalOpen === 'none' && modalRoot.childNodes.length === 0) return;
+    modalCleanup?.();
+    modalCleanup = null;
     modalOpen = 'none';
     avatarDrawerYaw = null;
     modalRoot.replaceChildren();
@@ -381,7 +389,7 @@ export const worldPage: Page = (ctx) => {
     avatar.root.rotation.y = playerYaw;
     applyAvatarDrawerCamera(chosenYaw);
 
-    openModalContent('avatar', createAvatarDrawer({
+    const drawer = createAvatarDrawer({
       onChange: (next) => {
         profile = next;
         avatar.applyAppearance(next.avatar, next.equipped);
@@ -393,7 +401,8 @@ export const worldPage: Page = (ctx) => {
         avatar.root.rotation.y = playerYaw;
       },
       onClose: () => closeModal(),
-    }));
+    });
+    openModalContent('avatar', drawer, drawer.dispose);
   };
 
   const teleportToPad = (id: LandmarkId) => {
@@ -756,7 +765,7 @@ export const worldPage: Page = (ctx) => {
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    const scope = modalRoot.querySelector('[role="dialog"]') ?? modalRoot;
+    const scope = modalRoot;
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !scope.contains(active))) {
       e.preventDefault();
@@ -1004,6 +1013,8 @@ export const worldPage: Page = (ctx) => {
   });
 
   return () => {
+    modalCleanup?.();
+    modalCleanup = null;
     window.removeEventListener('keydown', modalFocusTrap);
     window.removeEventListener('keydown', stationKeyHandler);
     window.removeEventListener('resize', onAvatarResize);

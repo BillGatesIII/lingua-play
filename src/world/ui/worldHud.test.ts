@@ -78,6 +78,18 @@ describe('WorldHud', () => {
       },
       {
         quest: {
+          kind: 'treasure-hunt',
+          id: 'q-tr-fallback',
+          title: { es: 'Tesoro oculto', en: 'Hidden treasure' },
+          prompt: { es: 'Busca la gema', en: 'Find gem' },
+          landmarkName: { es: 'Plaza', en: 'Plaza' },
+          targetSpot: { x: 1, z: 1 },
+          rewardEmoji: '',
+        },
+        expectedIcon: '💎',
+      },
+      {
+        quest: {
           kind: 'wild-chameleon',
           id: 'q-cham',
           title: { es: 'Camaleón', en: 'Chameleon' },
@@ -190,30 +202,48 @@ describe('createAvatarDrawer', () => {
     peloBtn.click();
     expect(drawer.dataset.mobileCat).toBe('pelo');
     expect(drawer.querySelector('[data-focus="wd-cat-pelo"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(drawer.querySelector('[data-focus="wd-cat-piel"]')?.getAttribute('aria-pressed')).toBe('false');
     // Focus preserved across render()
     expect(document.activeElement?.getAttribute('data-focus')).toBe('wd-cat-pelo');
 
-    // Switch to Equipo
-    const equipoBtn = drawer.querySelector<HTMLButtonElement>('[data-focus="wd-cat-equipo"]')!;
-    equipoBtn.focus();
-    equipoBtn.click();
+    // Swatch click (apply -> render(true)) preserves focus on the clicked swatch
+    const hairColorSwatch = drawer.querySelector<HTMLButtonElement>('[data-focus="wd-hair-color-2"]')!;
+    hairColorSwatch.focus();
+    hairColorSwatch.click();
+    expect(document.activeElement?.getAttribute('data-focus')).toBe('wd-hair-color-2');
+    expect(drawer.querySelector('[data-focus="wd-hair-color-2"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    // Switch to Equipo via desktop tab syncs mobileCat to 'equipo'
+    drawer.querySelector<HTMLButtonElement>('[data-focus="wd-tab-gear"]')!.click();
     expect(drawer.dataset.mobileCat).toBe('equipo');
     expect(drawer.querySelector('.wd-gear-grid')).not.toBeNull();
-    expect(document.activeElement?.getAttribute('data-focus')).toBe('wd-cat-equipo');
 
     // Switch back to Aspecto tab: restores last look category ('pelo')
     drawer.querySelector<HTMLButtonElement>('[data-focus="wd-tab-look"]')!.click();
     expect(drawer.dataset.mobileCat).toBe('pelo');
+
+    // Switch to Equipo via mobile chip preserves focus
+    const equipoBtn = drawer.querySelector<HTMLButtonElement>('[data-focus="wd-cat-equipo"]')!;
+    equipoBtn.focus();
+    equipoBtn.click();
+    expect(drawer.dataset.mobileCat).toBe('equipo');
+    expect(document.activeElement?.getAttribute('data-focus')).toBe('wd-cat-equipo');
+
+    shell.dispose();
   });
 
-  it('exposes spin-stage buttons to keyboard/SR when bottom-sheet media query matches', () => {
+  it('syncs spin-stage button a11y with desktop/mobile media query changes and cleans up on dispose', () => {
     const origMatchMedia = window.matchMedia;
     try {
-      window.matchMedia = vi.fn().mockReturnValue({
-        matches: true,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      }) as unknown as typeof window.matchMedia;
+      let matches = false;
+      const listeners = new Set<() => void>();
+      const addEventListener = vi.fn((_ev: string, fn: () => void) => listeners.add(fn));
+      const removeEventListener = vi.fn((_ev: string, fn: () => void) => listeners.delete(fn));
+      window.matchMedia = vi.fn().mockImplementation(() => ({
+        get matches() { return matches; },
+        addEventListener,
+        removeEventListener,
+      })) as unknown as typeof window.matchMedia;
 
       const shell = createAvatarDrawer({
         onChange: vi.fn(),
@@ -222,12 +252,28 @@ describe('createAvatarDrawer', () => {
       });
       const spinBar = shell.querySelector<HTMLElement>('.wd-spin-bar')!;
       const spinBtns = shell.querySelectorAll<HTMLButtonElement>('.wd-spin-btn');
+
+      // Desktop (matches: false): spin-stage buttons are decorative/hidden from SR & Tab
+      expect(spinBar.getAttribute('aria-hidden')).toBe('true');
+      for (const btn of spinBtns) {
+        expect(btn.getAttribute('tabindex')).toBe('-1');
+        expect(btn.getAttribute('aria-hidden')).toBe('true');
+      }
+
+      // Transition to mobile bottom-sheet (matches: true): spin-stage buttons become accessible
+      matches = true;
+      for (const fn of listeners) fn();
       expect(spinBar.hasAttribute('aria-hidden')).toBe(false);
       expect(spinBtns.length).toBe(2);
       for (const btn of spinBtns) {
         expect(btn.hasAttribute('tabindex')).toBe(false);
         expect(btn.hasAttribute('aria-hidden')).toBe(false);
       }
+
+      // dispose() immediately removes the MediaQueryList listener
+      shell.dispose();
+      expect(removeEventListener).toHaveBeenCalledTimes(1);
+      expect(listeners.size).toBe(0);
     } finally {
       window.matchMedia = origMatchMedia;
     }

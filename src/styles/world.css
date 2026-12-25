@@ -52,6 +52,7 @@ body:has(.app--world) .voice-bubble--floating {
   padding: 2px var(--space-3);
   font-size: var(--text-xs);
   white-space: nowrap;
+  box-shadow: var(--shadow-sm);
 }
 .app--world .main {
   max-width: none;
@@ -123,8 +124,8 @@ body:has(.app--world) .voice-bubble--floating {
   pointer-events: none;
   display: flex;
   justify-content: flex-start;
-  max-width: min(20rem, calc(50vw - 8.5rem));
-  transition: bottom var(--dur) ease, opacity var(--dur) ease, transform var(--dur) ease;
+  max-width: min(20rem, calc(50vw - 9rem));
+  transition: bottom var(--dur) ease, opacity var(--dur) ease, transform var(--dur) ease, visibility var(--dur) ease;
 }
 .wh-quest-pill {
   display: flex;
@@ -711,7 +712,7 @@ body:has(.app--world) .voice-bubble--floating {
 
 @media (max-width: 1120px) and (min-width: 721px) {
   .world-hud--interact .wh-quest-dock {
-    bottom: 5.5rem;
+    bottom: 7.4rem;
   }
 }
 
@@ -740,6 +741,7 @@ body:has(.app--world) .voice-bubble--floating {
     max-width: calc(100vw - 1rem);
   }
   .world-hud--interact .wh-quest-dock {
+    visibility: hidden;
     opacity: 0;
     transform: translateY(6px);
     pointer-events: none;
