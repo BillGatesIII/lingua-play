@@ -138,12 +138,10 @@ export class WorldHud {
   setQuest(quest: DynamicQuest | null): void {
     if (!quest) {
       this.questDock.hidden = true;
-      this.questPill.hidden = true;
       this.lastQuestId = null;
       return;
     }
     this.questDock.hidden = false;
-    this.questPill.hidden = false;
     this.questIconEl.textContent = questIcon(quest);
     this.questTitleEl.textContent = quest.title.es;
     this.questPill.title = quest.prompt.es;
@@ -163,11 +161,13 @@ export class WorldHud {
     if (!label) {
       this.interactBtn.hidden = true;
       this.interactLive.textContent = '';
+      this.root.classList.remove('world-hud--interact');
       return;
     }
     this.interactBtn.hidden = false;
     this.interactBtn.textContent = `▶ ${label}`;
     this.interactLive.textContent = label;
+    this.root.classList.add('world-hud--interact');
   }
 
   setHoverTip(label: string | null, x: number, y: number): void {

@@ -231,31 +231,75 @@ export const worldPage: Page = (ctx) => {
 
   let lastFocusedBeforeModal: HTMLElement | null = null;
   const getFocusableInModal = (): HTMLElement[] => {
-    const scope = modalRoot.querySelector('[role="dialog"]') ?? modalRoot;
     return Array.from(
-      scope.querySelectorAll<HTMLElement>(
+      modalRoot.querySelectorAll<HTMLElement>(
         'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    ).filter(
+      (el) =>
+        el.getAttribute('tabindex') !== '-1' &&
+        !el.closest('[aria-hidden="true"]') &&
+        (el.offsetParent !== null || el === document.activeElement),
+    );
   };
 
-  const setBackgroundInert = (inert: boolean) => {
+  const setBackgroundInert = (inert: boolean, hideTopbar = false) => {
     (stage as HTMLElement & { inert?: boolean }).inert = inert;
     (stationHudRoot as HTMLElement & { inert?: boolean }).inert = inert;
+    const topbarEl = appEl?.querySelector<HTMLElement>('.topbar');
+    if (topbarEl) {
+      (topbarEl as HTMLElement & { inert?: boolean }).inert = hideTopbar;
+    }
+    appEl?.classList.toggle('app--drawer-open', hideTopbar);
   };
 
   const focusModalStart = () => {
-    const list = getFocusableInModal();
-    if (list.length > 0) list[0].focus();
-    else modalRoot.querySelector<HTMLElement>('[role="dialog"]')?.focus?.();
+    const dialog = modalRoot.querySelector<HTMLElement>('[role="dialog"]');
+    const inDialog = dialog
+      ? getFocusableInModal().filter((el) => dialog.contains(el))
+      : getFocusableInModal();
+    if (inDialog.length > 0) inDialog[0].focus();
+    else dialog?.focus?.();
   };
+
+  let avatarDrawerYaw: number | null = null;
+  const isBottomSheetLayout = () => window.innerWidth <= 720 && window.innerHeight >= 480;
+
+  const applyAvatarDrawerCamera = (chosenYaw: number) => {
+    const bottomSheet = isBottomSheetLayout();
+    const camDist = bottomSheet ? 7.2 : 5.6;
+    const sideOffset = bottomSheet ? 0 : 1.05;
+    const camHeight = bottomSheet ? 1.8 : 1.85;
+    const lookSideOffset = bottomSheet ? 0 : 0.72;
+    const lookHeight = bottomSheet ? 0.55 : 1.25;
+
+    const camDir = new THREE.Vector3(Math.sin(chosenYaw), 0, Math.cos(chosenYaw)).normalize();
+    const rightDir = new THREE.Vector3(camDir.z, 0, -camDir.x);
+    const camPos = new THREE.Vector3()
+      .copy(playerPos)
+      .addScaledVector(camDir, camDist)
+      .addScaledVector(rightDir, sideOffset)
+      .add(new THREE.Vector3(0, camHeight, 0));
+    const lookAt = new THREE.Vector3()
+      .copy(playerPos)
+      .addScaledVector(rightDir, lookSideOffset)
+      .add(new THREE.Vector3(0, lookHeight, 0));
+    camCtrl.setFocusTarget(camPos, lookAt);
+  };
+
+  const onAvatarResize = () => {
+    if (modalOpen === 'avatar' && avatarDrawerYaw !== null) {
+      applyAvatarDrawerCamera(avatarDrawerYaw);
+    }
+  };
+  window.addEventListener('resize', onAvatarResize);
 
   const openModalContent = (nextModal: 'avatar' | 'map' | 'album', el: HTMLElement) => {
     if (modalOpen === 'none') {
       lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     modalOpen = nextModal;
-    setBackgroundInert(true);
+    setBackgroundInert(true, nextModal === 'avatar');
     modalRoot.replaceChildren(el);
     focusModalStart();
   };
@@ -263,8 +307,9 @@ export const worldPage: Page = (ctx) => {
   const closeModal = () => {
     if (modalOpen === 'none' && modalRoot.childNodes.length === 0) return;
     modalOpen = 'none';
+    avatarDrawerYaw = null;
     modalRoot.replaceChildren();
-    setBackgroundInert(false);
+    setBackgroundInert(false, false);
     if (!activeStation) {
       hud.root.hidden = false;
       if (treehouseState === 'deck') {
@@ -309,17 +354,14 @@ export const worldPage: Page = (ctx) => {
       return false;
     };
 
-    const isPortrait = window.innerWidth <= 720 || window.innerHeight > window.innerWidth * 1.1;
-    const camDist = isPortrait ? 6.5 : 5.6;
-    const sideOffset = isPortrait ? 0 : 1.05;
-    const camHeight = isPortrait ? 1.6 : 1.85;
-    const lookSideOffset = isPortrait ? 0 : 0.72;
-    const lookHeight = isPortrait ? 0.0 : 1.25;
+    const bottomSheet = isBottomSheetLayout();
+    const camDist = bottomSheet ? 7.2 : 5.6;
+    const sideOffset = bottomSheet ? 0 : 1.05;
+    const camHeight = bottomSheet ? 1.8 : 1.85;
 
     const camDir = new THREE.Vector3();
     const rightDir = new THREE.Vector3();
     const camPos = new THREE.Vector3();
-    const lookAt = new THREE.Vector3();
     let chosenYaw = candidateYaws[0];
     for (const yaw of candidateYaws) {
       camDir.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
@@ -333,18 +375,11 @@ export const worldPage: Page = (ctx) => {
         break;
       }
     }
+    avatarDrawerYaw = chosenYaw;
     camDir.set(Math.sin(chosenYaw), 0, Math.cos(chosenYaw)).normalize();
-    rightDir.set(camDir.z, 0, -camDir.x);
-    camPos.copy(playerPos)
-      .addScaledVector(camDir, camDist)
-      .addScaledVector(rightDir, sideOffset)
-      .add(new THREE.Vector3(0, camHeight, 0));
-    lookAt.copy(playerPos)
-      .addScaledVector(rightDir, lookSideOffset)
-      .add(new THREE.Vector3(0, lookHeight, 0));
     playerYaw = Math.atan2(camDir.x, camDir.z);
     avatar.root.rotation.y = playerYaw;
-    camCtrl.setFocusTarget(camPos, lookAt);
+    applyAvatarDrawerCamera(chosenYaw);
 
     openModalContent('avatar', createAvatarDrawer({
       onChange: (next) => {
@@ -971,8 +1006,9 @@ export const worldPage: Page = (ctx) => {
   return () => {
     window.removeEventListener('keydown', modalFocusTrap);
     window.removeEventListener('keydown', stationKeyHandler);
+    window.removeEventListener('resize', onAvatarResize);
     motionQuery?.removeEventListener?.('change', onMotionChange);
-    setBackgroundInert(false);
+    setBackgroundInert(false, false);
     input.dispose();
     hud.dispose();
     if (activeStation) {
@@ -981,6 +1017,6 @@ export const worldPage: Page = (ctx) => {
       cancelPendingSfx();
     }
     sceneMgr.dispose();
-    appEl?.classList.remove('app--world');
+    appEl?.classList.remove('app--world', 'app--drawer-open');
   };
 };

@@ -43,7 +43,8 @@ export interface AvatarModalOptions {
   onClose(): void;
 }
 
-type MobileCategory = 'piel' | 'pelo' | 'ropa' | 'gafas' | 'loro' | 'equipo';
+type LookCategory = 'piel' | 'pelo' | 'ropa' | 'gafas' | 'loro';
+type MobileCategory = LookCategory | 'equipo';
 
 const MOBILE_CATS: readonly { id: MobileCategory; label: string }[] = [
   { id: 'piel', label: 'Piel' },
@@ -54,9 +55,12 @@ const MOBILE_CATS: readonly { id: MobileCategory; label: string }[] = [
   { id: 'equipo', label: '🎒 Equipo' },
 ];
 
+export const BOTTOM_SHEET_MEDIA = '(max-width: 720px) and (min-height: 480px)';
+
 export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
   let tab: 'look' | 'gear' = 'look';
   let mobileCat: MobileCategory = 'piel';
+  let lastLookCat: LookCategory = 'piel';
   const shell = h('div', { class: 'world-drawer-shell' });
   const wrap = h('aside', {
     class: 'world-drawer',
@@ -72,12 +76,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     onClick: () => {
       playSfx('pop');
       opts.onSpin(-0.65);
-      spinLeftBtn.blur();
     },
   });
-  spinLeftBtn.setAttribute('tabindex', '-1');
-  spinLeftBtn.setAttribute('aria-hidden', 'true');
-  spinLeftBtn.addEventListener('mousedown', (e) => e.preventDefault());
 
   const spinRightBtn = Button('⟳', {
     variant: 'secondary',
@@ -86,19 +86,45 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     onClick: () => {
       playSfx('pop');
       opts.onSpin(0.65);
-      spinRightBtn.blur();
     },
   });
-  spinRightBtn.setAttribute('tabindex', '-1');
-  spinRightBtn.setAttribute('aria-hidden', 'true');
-  spinRightBtn.addEventListener('mousedown', (e) => e.preventDefault());
 
   const spinBar = h(
     'div',
-    { class: 'wd-spin-bar', 'aria-hidden': 'true' },
+    { class: 'wd-spin-bar' },
     spinLeftBtn,
     spinRightBtn,
   );
+
+  // On desktop the header already exposes keyboard-accessible spin buttons, so keep the
+  // floating stage buttons decorative; on mobile bottom-sheet the header spin buttons are
+  // hidden, so expose the floating stage buttons to keyboard & screen-reader users.
+  const sheetQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(BOTTOM_SHEET_MEDIA)
+    : null;
+  const syncSpinBarA11y = (fromEvent = false) => {
+    if (fromEvent && !shell.isConnected) {
+      sheetQuery?.removeEventListener?.('change', onSheetQueryChange);
+      return;
+    }
+    const mobileSheet = sheetQuery?.matches ?? false;
+    if (mobileSheet) {
+      spinBar.removeAttribute('aria-hidden');
+      spinLeftBtn.removeAttribute('tabindex');
+      spinLeftBtn.removeAttribute('aria-hidden');
+      spinRightBtn.removeAttribute('tabindex');
+      spinRightBtn.removeAttribute('aria-hidden');
+    } else {
+      spinBar.setAttribute('aria-hidden', 'true');
+      spinLeftBtn.setAttribute('tabindex', '-1');
+      spinLeftBtn.setAttribute('aria-hidden', 'true');
+      spinRightBtn.setAttribute('tabindex', '-1');
+      spinRightBtn.setAttribute('aria-hidden', 'true');
+    }
+  };
+  const onSheetQueryChange = () => syncSpinBarA11y(true);
+  syncSpinBarA11y(false);
+  sheetQuery?.addEventListener?.('change', onSheetQueryChange);
 
   const spinStage = h('div', { class: 'wd-spin-stage', role: 'presentation' }, spinBar);
   let dragging = false;
@@ -137,7 +163,7 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     });
     playSfx('pop');
     opts.onChange(next);
-    render();
+    render(true);
   };
 
   const swatchRow = (
@@ -145,7 +171,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
     colors: readonly string[],
     selected: number,
     onPick: (idx: number) => void,
-    cat?: MobileCategory,
+    cat: LookCategory,
+    keyPrefix: string,
   ) =>
     h('div', { class: 'wd-group', 'data-cat': cat },
       h('p', { class: 'wd-label' }, label),
@@ -154,37 +181,44 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
           type: 'button',
           class: idx === selected ? 'wd-swatch wd-swatch--active' : 'wd-swatch',
           style: `background:${hex}`,
+          'data-focus': `${keyPrefix}-${idx}`,
           'aria-label': `${label} ${idx + 1}`,
           'aria-pressed': String(idx === selected),
           onclick: () => onPick(idx),
         }))));
 
   const renderLook = (p: PlayerProfile) => h('div', { class: 'wd-body' },
-    swatchRow('Piel', SKIN_TONES, p.avatar.skinTone, (i) => apply((x) => { x.avatar.skinTone = i; }), 'piel'),
+    swatchRow('Piel', SKIN_TONES, p.avatar.skinTone, (i) => apply((x) => { x.avatar.skinTone = i; }), 'piel', 'wd-skin'),
     h('div', { class: 'wd-group', 'data-cat': 'pelo' },
       h('p', { class: 'wd-label' }, 'Peinado'),
       h('div', { class: 'wd-chips' },
         ...HAIR_STYLES.map((style) => Button(HAIR_LABELS[style], {
           variant: p.avatar.hairStyle === style ? 'secondary' : 'ghost',
           className: 'btn--mini',
+          pressed: p.avatar.hairStyle === style,
+          focusKey: `wd-hair-${style}`,
           onClick: () => apply((x) => { x.avatar.hairStyle = style; }),
         })))),
-    swatchRow('Color de pelo', HAIR_COLORS, p.avatar.hairColor, (i) => apply((x) => { x.avatar.hairColor = i; }), 'pelo'),
+    swatchRow('Color de pelo', HAIR_COLORS, p.avatar.hairColor, (i) => apply((x) => { x.avatar.hairColor = i; }), 'pelo', 'wd-hair-color'),
     h('div', { class: 'wd-group', 'data-cat': 'ropa' },
       h('p', { class: 'wd-label' }, 'Ropa'),
       h('div', { class: 'wd-chips' },
         ...OUTFIT_STYLES.map((style) => Button(OUTFIT_LABELS[style], {
           variant: p.avatar.outfitStyle === style ? 'secondary' : 'ghost',
           className: 'btn--mini',
+          pressed: p.avatar.outfitStyle === style,
+          focusKey: `wd-outfit-${style}`,
           onClick: () => apply((x) => { x.avatar.outfitStyle = style; }),
         })))),
-    swatchRow('Color de arriba', CLOTHING_COLORS, p.avatar.shirtColor, (i) => apply((x) => { x.avatar.shirtColor = i; }), 'ropa'),
-    swatchRow('Color de abajo', CLOTHING_COLORS, p.avatar.pantsColor, (i) => apply((x) => { x.avatar.pantsColor = i; }), 'ropa'),
+    swatchRow('Color de arriba', CLOTHING_COLORS, p.avatar.shirtColor, (i) => apply((x) => { x.avatar.shirtColor = i; }), 'ropa', 'wd-shirt'),
+    swatchRow('Color de abajo', CLOTHING_COLORS, p.avatar.pantsColor, (i) => apply((x) => { x.avatar.pantsColor = i; }), 'ropa', 'wd-pants'),
     h('div', { class: 'wd-group', 'data-cat': 'gafas' },
       h('p', { class: 'wd-label' }, 'Gafas'),
       Button(p.avatar.glasses ? '👓 Con gafas' : '😊 Sin gafas', {
         variant: p.avatar.glasses ? 'primary' : 'ghost',
         className: 'btn--mini',
+        pressed: p.avatar.glasses,
+        focusKey: 'wd-glasses',
         onClick: () => apply((x) => { x.avatar.glasses = !x.avatar.glasses; }),
       })),
     h('div', { class: 'wd-group', 'data-cat': 'loro' },
@@ -193,6 +227,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
         ...PARROT_SCHEMES.map((s, idx) => Button(PARROT_LABELS[idx] ?? s.id, {
           variant: p.avatar.parrotScheme === idx ? 'secondary' : 'ghost',
           className: 'btn--mini',
+          pressed: p.avatar.parrotScheme === idx,
+          focusKey: `wd-parrot-${idx}`,
           onClick: () => apply((x) => { x.avatar.parrotScheme = idx; }),
         })))),
   );
@@ -208,6 +244,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
           h('button', {
             type: 'button',
             class: p.equipped[slot] === null ? 'wd-gear wd-gear--active' : 'wd-gear',
+            'data-focus': `wd-gear-${slot}-none`,
+            'aria-pressed': String(p.equipped[slot] === null),
             onclick: () => apply((x) => { x.equipped[slot] = null; }),
           }, '✖️ Nada'),
           ...GEAR_CATALOG.filter((g) => g.slot === slot).map((item) => {
@@ -221,6 +259,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
                 : isUnlocked
                   ? 'wd-gear'
                   : 'wd-gear wd-gear--locked',
+              'data-focus': `wd-gear-${slot}-${item.id}`,
+              'aria-pressed': isUnlocked ? String(isEquipped) : undefined,
               title: isUnlocked ? item.name.en : hint.es,
               onclick: () => {
                 if (!isUnlocked) {
@@ -238,61 +278,92 @@ export function createAvatarDrawer(opts: AvatarModalOptions): HTMLElement {
           })))));
   };
 
-  const render = () => {
+  const render = (preserveBodyScroll = false) => {
+    const prevFocusKey = wrap.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.focus
+      : undefined;
+    const prevCatScroll = wrap.querySelector<HTMLElement>('.wd-cat-bar')?.scrollLeft ?? 0;
+    const prevBodyScroll = preserveBodyScroll
+      ? (wrap.querySelector<HTMLElement>('.wd-body')?.scrollTop ?? 0)
+      : 0;
+
     const p = loadProfile();
     const activeCat: MobileCategory = tab === 'gear' ? 'equipo' : mobileCat;
     wrap.dataset.mobileCat = activeCat;
+    const catBar = h('div', { class: 'wd-cat-bar', role: 'group', 'aria-label': 'Categorías' },
+      ...MOBILE_CATS.map((cat) => Button(cat.label, {
+        variant: activeCat === cat.id ? 'primary' : 'ghost',
+        className: 'btn--mini wd-cat-chip',
+        pressed: activeCat === cat.id,
+        focusKey: `wd-cat-${cat.id}`,
+        onClick: () => {
+          playSfx('pop');
+          mobileCat = cat.id;
+          if (cat.id === 'equipo') {
+            tab = 'gear';
+          } else {
+            lastLookCat = cat.id;
+            tab = 'look';
+          }
+          render(false);
+        },
+      })));
+    const bodyEl = tab === 'look' ? renderLook(p) : renderGear(p);
+
     wrap.replaceChildren(
       h('div', { class: 'wd-handle', 'aria-hidden': 'true' }),
       h('div', { class: 'wd-head' },
         h('h2', {}, '🪞 Mi personaje'),
         h('div', { class: 'wd-head-btns' },
-          Button('⟲', { variant: 'ghost', className: 'btn--mini wd-head-spin', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
-          Button('⟳', { variant: 'ghost', className: 'btn--mini wd-head-spin', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
-          Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar vestidor', onClick: () => opts.onClose() }))),
+          Button('⟲', { variant: 'ghost', className: 'btn--mini wd-head-spin', focusKey: 'wd-spin-l', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
+          Button('⟳', { variant: 'ghost', className: 'btn--mini wd-head-spin', focusKey: 'wd-spin-r', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
+          Button('✖', { variant: 'ghost', className: 'btn--mini', focusKey: 'wd-close', ariaLabel: 'Cerrar vestidor', onClick: () => opts.onClose() }))),
       h('div', { class: 'wd-tabs' },
         Button('🎨 Aspecto', {
           variant: tab === 'look' ? 'primary' : 'ghost',
           className: 'btn--mini',
+          pressed: tab === 'look',
+          focusKey: 'wd-tab-look',
           onClick: () => {
             tab = 'look';
-            if (mobileCat === 'equipo') mobileCat = 'piel';
-            render();
+            mobileCat = lastLookCat;
+            render(false);
           },
         }),
         Button('🎒 Equipo', {
           variant: tab === 'gear' ? 'primary' : 'ghost',
           className: 'btn--mini',
+          pressed: tab === 'gear',
+          focusKey: 'wd-tab-gear',
           onClick: () => {
             tab = 'gear';
             mobileCat = 'equipo';
-            render();
+            render(false);
           },
         })),
-      h('div', { class: 'wd-cat-bar', role: 'tablist', 'aria-label': 'Categorías' },
-        ...MOBILE_CATS.map((cat) => Button(cat.label, {
-          variant: activeCat === cat.id ? 'primary' : 'ghost',
-          className: 'btn--mini wd-cat-chip',
-          onClick: () => {
-            playSfx('pop');
-            mobileCat = cat.id;
-            tab = cat.id === 'equipo' ? 'gear' : 'look';
-            render();
-          },
-        }))),
-      tab === 'look' ? renderLook(p) : renderGear(p),
+      catBar,
+      bodyEl,
       h('div', { class: 'wd-foot' },
         Button('✅ ¡Listo!', {
           variant: 'primary',
           large: true,
+          focusKey: 'wd-done',
           onClick: () => {
             playSfx('surprise');
             opts.onClose();
           },
         })),
     );
+
+    catBar.scrollLeft = prevCatScroll;
+    const activeChip = catBar.querySelector<HTMLElement>(`[data-focus="wd-cat-${activeCat}"]`);
+    activeChip?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (preserveBodyScroll) bodyEl.scrollTop = prevBodyScroll;
+    if (prevFocusKey) {
+      wrap.querySelector<HTMLElement>(`[data-focus="${prevFocusKey}"]`)?.focus();
+    }
   };
 
-  render();
+  render(false);
   return shell;
 }

@@ -34,12 +34,17 @@ body:has(.app--world) .voice-bubble--floating {
   width: max-content;
   max-width: calc(100vw - 16px);
   white-space: nowrap;
+  overflow: hidden;
 }
 .app--world .topbar .logo {
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .app--world .topbar .toolbar {
   flex-wrap: nowrap;
+  flex-shrink: 0;
   gap: var(--space-2);
 }
 .app--world .topbar .btn {
@@ -118,7 +123,8 @@ body:has(.app--world) .voice-bubble--floating {
   pointer-events: none;
   display: flex;
   justify-content: flex-start;
-  max-width: min(21rem, calc(50vw - 5rem));
+  max-width: min(20rem, calc(50vw - 8.5rem));
+  transition: bottom var(--dur) ease, opacity var(--dur) ease, transform var(--dur) ease;
 }
 .wh-quest-pill {
   display: flex;
@@ -195,6 +201,7 @@ body:has(.app--world) .voice-bubble--floating {
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
+  z-index: 34;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -462,7 +469,8 @@ body:has(.app--world) .voice-bubble--floating {
 }
 
 /* Wardrobe Side Drawer (leaves 3D hero visible!) */
-.app--world:has(.world-drawer-shell) .topbar {
+.app--world.app--drawer-open .topbar {
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
 }
@@ -532,12 +540,13 @@ body:has(.app--world) .voice-bubble--floating {
   flex-direction: column;
   padding: var(--space-3);
   gap: var(--space-2);
+  overflow: hidden;
 }
-.wd-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.wd-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-shrink: 0; }
 .wd-head h2 { margin: 0; font-size: var(--text-lg); }
 .wd-head-btns { display: flex; gap: var(--space-1); }
-.wd-tabs { display: flex; gap: var(--space-2); }
-.wd-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: 4px; }
+.wd-tabs { display: flex; gap: var(--space-2); flex-shrink: 0; }
+.wd-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: 4px; }
 .wd-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .wd-label { margin: 0; font-weight: 900; font-size: var(--text-xs); color: var(--ink-soft); }
 .wd-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -571,7 +580,7 @@ body:has(.app--world) .voice-bubble--floating {
 .wd-gear--locked { background: #e8e5f3; opacity: 0.78; }
 .wd-gear__icon { font-size: 1.4rem; }
 .wd-gear__hint { font-size: 0.68rem; color: var(--ink-soft); line-height: 1.15; }
-.wd-foot { display: flex; justify-content: center; padding-top: var(--space-1); }
+.wd-foot { display: flex; justify-content: center; padding-top: var(--space-1); flex-shrink: 0; }
 
 /* Map & Album Modals */
 .world-modal-backdrop {
@@ -700,6 +709,12 @@ body:has(.app--world) .voice-bubble--floating {
   50% { box-shadow: 0 0 0 3px var(--berry), 0 0 0 7px rgb(255 210 63 / 0.18); }
 }
 
+@media (max-width: 1120px) and (min-width: 721px) {
+  .world-hud--interact .wh-quest-dock {
+    bottom: 5.5rem;
+  }
+}
+
 @media (max-width: 720px) {
   .app--world .topbar {
     top: var(--space-1);
@@ -716,13 +731,21 @@ body:has(.app--world) .voice-bubble--floating {
     padding: 2px var(--space-2);
     font-size: 0.78rem;
   }
-  .wh-cluster { top: 3.2rem; max-width: 48vw; }
+  .wh-cluster { top: 3.35rem; max-width: 48vw; }
   .wh-cluster--tr { max-width: min(14.5rem, calc(100vw - 6.8rem)); }
   .wh-pill { font-size: 0.7rem; padding: 3px 8px; min-height: 1.95rem; }
   .wh-quest-dock {
     bottom: 4.1rem;
     left: var(--space-2);
     max-width: calc(100vw - 1rem);
+  }
+  .world-hud--interact .wh-quest-dock {
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+  }
+  .world-hud--interact .wh-quest-dock button {
+    pointer-events: none;
   }
   .wh-quest-pill {
     min-height: 2.75rem;
@@ -733,16 +756,25 @@ body:has(.app--world) .voice-bubble--floating {
     height: 1.9rem;
     font-size: 1.05rem;
   }
-  .wh-toast { top: 5.4rem; }
+  .wh-toast { top: 8.2rem; }
   .st-hud__top { margin-top: 2.6rem; }
   .st-hud__bar { border-radius: var(--radius-lg); padding: 6px var(--space-2); gap: var(--space-2); }
   .st-hud__id { justify-content: center; gap: var(--space-2); }
   .st-track { gap: 0.45rem; }
+  .wd-spin-stage { display: none; }
+}
+
+/* Keep in sync with isBottomSheetLayout() in worldPage.ts and MOBILE_CATS in avatarModal.ts. */
+@media (max-width: 720px) and (min-height: 480px) {
+  .world-drawer-shell {
+    --wd-sheet-h: min(44vh, calc(21.5rem + env(safe-area-inset-bottom, 0px)));
+  }
   .wd-spin-stage {
+    display: flex;
     top: 0;
     left: 0;
     right: 0;
-    bottom: min(44vh, 21.5rem);
+    bottom: var(--wd-sheet-h);
     align-items: flex-end;
     justify-content: center;
     padding: 0 var(--space-3) var(--space-3);
@@ -763,7 +795,7 @@ body:has(.app--world) .voice-bubble--floating {
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: min(44vh, 21.5rem);
+    max-height: var(--wd-sheet-h);
     border-radius: 1.4rem 1.4rem 0 0;
     border-left: 0;
     border-right: 0;
