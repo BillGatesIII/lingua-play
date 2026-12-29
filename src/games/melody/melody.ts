@@ -31,6 +31,7 @@ export const melodyPage: Page = (ctx) => {
   let puzzle: MelodyPuzzle = generateMelody(rng, index);
   let played: ShellNoteId[] = [];
   let litShell: ShellNoteId | null = null;
+  let litGen = 0;
   let playingDemo = false;
   let solved = false;
   let closed = false;
@@ -55,15 +56,14 @@ export const melodyPage: Page = (ctx) => {
     timers.add(id);
   };
 
-  function playDemo(autoSpeak = false) {
+  function playDemo() {
     clearTimers();
     playingDemo = true;
     litShell = null;
+    litGen += 1;
     played = [];
+    message = null;
     draw();
-    if (autoSpeak) {
-      speakEnglish(puzzle.instruction.en, { mode: 'event' });
-    }
     puzzle.demo.forEach((noteId, i) => {
       schedule(() => {
         litShell = noteId;
@@ -80,7 +80,8 @@ export const melodyPage: Page = (ctx) => {
     schedule(() => {
       playingDemo = false;
       litShell = null;
-      draw(`shell-${SHELL_NOTES[0].id}`);
+      const shouldFocus = !document.activeElement || document.activeElement === document.body || host.contains(document.activeElement);
+      draw(shouldFocus ? `shell-${SHELL_NOTES[0].id}` : undefined);
     }, 320 + puzzle.demo.length * 540 + 140);
   }
 
@@ -88,17 +89,12 @@ export const melodyPage: Page = (ctx) => {
     if (playingDemo || solved || closed) return;
     const shell = SHELL_BY_ID[noteId];
     playNote(shell.freq, 0.28);
-    litShell = noteId;
-    schedule(() => {
-      if (litShell === noteId) {
-        litShell = null;
-        draw();
-      }
-    }, 240);
 
     const nextPlayed = [...played, noteId];
     const check = evaluateMelodyTap(puzzle, nextPlayed);
     if (check.status === 'wrong') {
+      litShell = null;
+      litGen += 1;
       played = [];
       playSfx('oops');
       const oops = melodyMistake(rng, puzzle.mode);
@@ -111,6 +107,8 @@ export const melodyPage: Page = (ctx) => {
 
     played = nextPlayed;
     if (check.status === 'solved') {
+      litShell = null;
+      litGen += 1;
       solved = true;
       const badge = roundBadges[index % roundBadges.length];
       earned.push(badge);
@@ -129,6 +127,14 @@ export const melodyPage: Page = (ctx) => {
       return;
     }
 
+    const token = ++litGen;
+    litShell = noteId;
+    schedule(() => {
+      if (litGen === token && litShell === noteId) {
+        litShell = null;
+        draw();
+      }
+    }, 240);
     message = null;
     draw(`shell-${noteId}`);
   }
@@ -154,7 +160,7 @@ export const melodyPage: Page = (ctx) => {
     solved = false;
     message = null;
     playSfx('step');
-    playDemo(false);
+    playDemo();
   }
 
   function draw(focusTarget?: string) {
@@ -200,6 +206,8 @@ export const melodyPage: Page = (ctx) => {
             {
               class: filled ? 'melody-slot melody-slot--done' : 'melody-slot',
               style: filled ? `background:${note.hex}` : undefined,
+              role: 'img',
+              'aria-label': filled ? `Nota ${i + 1}: ${note.name.es} (${note.solfege})` : `Nota ${i + 1}: pendiente`,
             },
             filled ? note.emoji : String(i + 1),
           );
@@ -246,7 +254,7 @@ export const melodyPage: Page = (ctx) => {
               variant: 'secondary',
               disabled: playingDemo || solved,
               focusKey: 'replay-demo',
-              onClick: () => playDemo(false),
+              onClick: () => playDemo(),
             })),
           keys,
         ]),
@@ -265,7 +273,7 @@ export const melodyPage: Page = (ctx) => {
   }
 
   draw();
-  playDemo(false);
+  playDemo();
 
   return () => {
     disposed = true;

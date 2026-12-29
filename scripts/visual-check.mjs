@@ -230,7 +230,7 @@ async function main() {
     await moodBtn.click(); // back to morning
     await waitFrames(page, 400);
 
-    // 7-14. Visit all 8 3D game stations
+    // 7-18. Visit all 12 3D game stations
     for (const st of STATIONS) {
       await page.getByRole('button', { name: /Mapa/i }).click();
       await waitFrames(page, 200);

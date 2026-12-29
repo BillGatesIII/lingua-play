@@ -71,20 +71,23 @@ function buildScaleSvg(puzzle: BalancePuzzle, added: readonly number[]): SVGSVGE
     svgEl('path', { d: 'M252 116 Q288 136 324 116 Z', fill: '#ffd23f', stroke: '#1f1b3d', 'stroke-width': 3 }),
   );
 
-  // Left cargo icons
-  const leftText = puzzle.leftItems
-    .map((it) => `${it.emoji.repeat(it.count)}${it.unitWeight !== null ? ` ${it.count > 1 ? `(${it.unitWeight})` : `${it.unitWeight}kg`}` : ''}`)
-    .join(' + ');
-  beamGroup.append(
-    svgEl('text', {
-      x: 72,
-      y: 108,
-      'text-anchor': 'middle',
-      'font-size': 15,
-      'font-weight': 900,
-      fill: '#1f1b3d',
-    }, leftText),
+  // Left cargo icons stacked cleanly so labels never clip off the left edge
+  const leftLines = puzzle.leftItems.map((it) =>
+    `${it.count > 1 ? `${it.count}×` : ''}${it.emoji}${it.unitWeight !== null ? ` ${it.unitWeight}kg` : ' (?)'}`,
   );
+  leftLines.forEach((line, i) => {
+    const y = 108 - (leftLines.length - 1 - i) * 16;
+    beamGroup.append(
+      svgEl('text', {
+        x: 72,
+        y,
+        'text-anchor': 'middle',
+        'font-size': 13,
+        'font-weight': 900,
+        fill: '#1f1b3d',
+      }, line),
+    );
+  });
 
   // Right total badge
   const rightTotal = puzzle.rightFixedTotal + sumWeights(added);
@@ -124,8 +127,8 @@ export const balancePage: Page = (ctx) => {
     weights = [...weights, denom];
     playSfx('coin');
     speakEnglish(`${denom} ${denom === 1 ? 'kilogram' : 'kilograms'}`, { mode: 'click' });
-    message = null;
-    draw(`w-${denom}`);
+    message = weights.length >= 10 ? '🏋️ Platillo lleno (máximo 10 pesas). Comprueba o quita alguna pesa.' : null;
+    draw(weights.length >= 10 ? 'check-balance' : `w-${denom}`);
   }
 
   function removeWeightAt(idx: number) {
@@ -133,7 +136,7 @@ export const balancePage: Page = (ctx) => {
     weights = weights.filter((_, i) => i !== idx);
     playSfx('remove');
     message = null;
-    draw();
+    draw('check-balance');
   }
 
   function check(anchor?: HTMLElement) {
@@ -271,7 +274,7 @@ export const balancePage: Page = (ctx) => {
                     weights = [];
                     playSfx('remove');
                     message = null;
-                    draw();
+                    draw('w-5');
                   },
                 })))),
         ]),

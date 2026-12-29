@@ -296,20 +296,20 @@ export class TreehouseBase {
     collisions.addCircle(pad.x + 4.4, pad.z + 2.6, 1.0);
     this.hammockPos = new THREE.Vector3(pad.x + 4.4, pad.height, pad.z + 2.6);
 
-    // 12 Physical Trophy pedestals ringing the front & sides of Mi Refugio deck
+    // 12 Physical Trophy pedestals ringing the front & sides of Mi Refugio deck (all spaced >= 0.92 & camera-visible)
     const trophyConfigs: { key: string; x: number; z: number; color: number; shape: string }[] = [
-      { key: 'market', x: -2.4, z: 0.9, color: 0xffd23f, shape: 'crate' },
-      { key: 'compass', x: -1.6, z: 1.35, color: 0x0e7490, shape: 'chest' },
-      { key: 'colors', x: -0.95, z: 1.45, color: 0x5b3df5, shape: 'palette' },
-      { key: 'recipe', x: 0.95, z: 1.45, color: 0xff6b6b, shape: 'pot' },
-      { key: 'station', x: -2.4, z: -1.2, color: 0x0e7490, shape: 'train' },
-      { key: 'detective', x: 2.4, z: 0.45, color: 0xf5a800, shape: 'lens' },
-      { key: 'words', x: -2.4, z: -0.2, color: 0x6d28d9, shape: 'book' },
-      { key: 'garden', x: 2.4, z: -0.55, color: 0xff9ecb, shape: 'flower' },
-      { key: 'melody', x: -2.4, z: -2.15, color: 0x2ec4b6, shape: 'flower' },
-      { key: 'balance', x: 2.4, z: -1.45, color: 0xf5a800, shape: 'train' },
-      { key: 'stars', x: 2.4, z: -2.2, color: 0x7c5cff, shape: 'flower' },
-      { key: 'mosaic', x: -2.4, z: 0.35, color: 0xff7eb6, shape: 'train' },
+      { key: 'market', x: -2.52, z: 1.28, color: 0xffd23f, shape: 'crate' },
+      { key: 'compass', x: -1.6, z: 1.52, color: 0x0e7490, shape: 'chest' },
+      { key: 'colors', x: -1.38, z: 0.6, color: 0x5b3df5, shape: 'palette' },
+      { key: 'recipe', x: 0.95, z: 1.52, color: 0xff6b6b, shape: 'pot' },
+      { key: 'station', x: -2.52, z: -2.4, color: 0x0e7490, shape: 'train' },
+      { key: 'detective', x: 2.52, z: 0.6, color: 0xf5a800, shape: 'lens' },
+      { key: 'words', x: -2.52, z: -0.56, color: 0x6d28d9, shape: 'book' },
+      { key: 'garden', x: 2.52, z: -0.32, color: 0xff9ecb, shape: 'flower' },
+      { key: 'melody', x: -2.52, z: -1.48, color: 0x2ec4b6, shape: 'shell' },
+      { key: 'balance', x: 2.52, z: -1.24, color: 0xf5a800, shape: 'scale' },
+      { key: 'stars', x: 1.18, z: 0.6, color: 0x7c5cff, shape: 'star' },
+      { key: 'mosaic', x: -2.52, z: 0.36, color: 0xff7eb6, shape: 'tile' },
     ];
 
     for (const cfg of trophyConfigs) {
@@ -317,10 +317,16 @@ export class TreehouseBase {
       slot.position.set(cfg.x, 3.55, cfg.z);
       const trophy = new THREE.Mesh(
         cfg.shape === 'flower'
-          ? new THREE.DodecahedronGeometry(0.28)
-          : cfg.shape === 'train'
-            ? new THREE.BoxGeometry(0.45, 0.34, 0.28)
-            : new THREE.CylinderGeometry(0.22, 0.26, 0.38, 8),
+          ? new THREE.DodecahedronGeometry(0.26)
+          : cfg.shape === 'train' || cfg.shape === 'tile'
+            ? new THREE.BoxGeometry(0.42, 0.32, 0.28)
+            : cfg.shape === 'shell'
+              ? new THREE.ConeGeometry(0.24, 0.42, 8)
+              : cfg.shape === 'scale'
+                ? new THREE.TorusGeometry(0.2, 0.08, 6, 12)
+                : cfg.shape === 'star'
+                  ? new THREE.OctahedronGeometry(0.26)
+                  : new THREE.CylinderGeometry(0.21, 0.25, 0.36, 8),
         toonMat(cfg.color),
       );
       trophy.position.y = 0.22;
@@ -366,7 +372,7 @@ export class TreehouseBase {
       const slot = this.trophySlots[key];
       if (!slot) continue;
       slot.visible = count > 0;
-      const scale = Math.min(1.45, 0.85 + count * 0.12);
+      const scale = Math.min(1.22, 0.85 + count * 0.08);
       slot.scale.setScalar(scale);
     }
   }

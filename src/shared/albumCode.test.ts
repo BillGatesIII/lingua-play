@@ -363,8 +363,10 @@ describe('albumCode', () => {
     expect(decodedLegacy.unlockedGear).toEqual(['market-apron', 'explorer-hat']);
     expect(decodedLegacy.equipped).toEqual(prof.equipped);
 
-    // Current expanded catalog also round-trips cleanly
+    // Current expanded catalog also round-trips cleanly across all 4 new shelves
     p.melody.badges = ['🎵'];
+    p.balance.badges = ['⚖️'];
+    p.stars.badges = ['🔭'];
     p.mosaic.badges = ['🧩'];
     prof.unlockedGear = ['market-apron', 'explorer-hat', 'coral-headphones', 'turtle-shell-pack'];
     prof.equipped = { hat: 'coral-headphones', back: 'turtle-shell-pack', hand: null, accessory: 'market-apron' };
@@ -373,6 +375,8 @@ describe('albumCode', () => {
     expect(decodedFresh.ok).toBe(true);
     if (!decodedFresh.ok || decodedFresh.version !== 2) return;
     expect(decodedFresh.stickers.melody).toEqual(['🎵']);
+    expect(decodedFresh.stickers.balance).toEqual(['⚖️']);
+    expect(decodedFresh.stickers.stars).toEqual(['🔭']);
     expect(decodedFresh.stickers.mosaic).toEqual(['🧩']);
     expect(decodedFresh.equipped).toEqual(prof.equipped);
   });

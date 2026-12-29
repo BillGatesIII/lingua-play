@@ -55,10 +55,24 @@ export const starsPage: Page = (ctx) => {
   const host = h('div', { class: 'world world--stars' });
   ctx.root.append(host);
 
+  const firstOpenStarFocus = (): string => {
+    for (let y = 0; y < STAR_GRID_SIZE; y++) {
+      for (let x = 0; x < STAR_GRID_SIZE; x++) {
+        if (!isFixedStar(puzzle, { x, y })) return `star-${x}-${y}`;
+      }
+    }
+    return 'star-0-0';
+  };
+
   function tapPoint(pt: StarPoint) {
     if (solved || closed || isFixedStar(puzzle, pt)) return;
+    const wasSelected = selected.some((s) => pointKey(s) === pointKey(pt));
     selected = toggleStarSelection(puzzle, selected, pt);
-    playNote(523.25 + (pt.x + pt.y) * 55, 0.18, 'sine');
+    if (wasSelected) {
+      playSfx('remove');
+    } else {
+      playNote(523.25 + (pt.x + pt.y) * 55, 0.18, 'sine');
+    }
     message = null;
     draw(`star-${pt.x}-${pt.y}`);
   }
@@ -86,7 +100,7 @@ export const starsPage: Page = (ctx) => {
     }
 
     playSfx('oops');
-    const fb = starsMistake(rng);
+    const fb = starsMistake(rng, Boolean(puzzle.axis));
     const advice = diagnoseStarsMistake(puzzle, selected);
     speakEnglish(director.encourage(advice?.hint ?? fb.en, advice?.first), { anchor, mode: 'event' });
     message = fb.es;
@@ -112,7 +126,7 @@ export const starsPage: Page = (ctx) => {
       playSfx('step');
     }
     message = null;
-    draw(closed ? 'play-again' : 'check-stars');
+    draw(closed ? 'play-again' : firstOpenStarFocus());
   }
 
   function buildSkyDome(): HTMLElement {
@@ -187,7 +201,7 @@ export const starsPage: Page = (ctx) => {
           class: `star-node ${fixed ? 'star-node--fixed' : ''} ${picked ? 'star-node--picked' : ''}`.trim(),
           style: `left:${leftPct}%;top:${topPct}%`,
           disabled: fixed || solved,
-          'aria-pressed': fixed || picked ? 'true' : 'false',
+          'aria-pressed': fixed ? undefined : (picked ? 'true' : 'false'),
           'aria-label': fixed ? `Estrella fija ${label}` : `Estrella ${label}`,
           'data-focus': `star-${x}-${y}`,
           onclick: () => tapPoint(pt),
@@ -251,7 +265,7 @@ export const starsPage: Page = (ctx) => {
                   selected = [];
                   playSfx('remove');
                   message = null;
-                  draw();
+                  draw(firstOpenStarFocus());
                 },
               }))),
         ]),

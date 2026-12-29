@@ -363,6 +363,30 @@ export const MOSAIC_CATALOG: readonly MosaicBlueprintDef[] = [
       { pieceId: 'p5', x: 2, y: 1, rotation: 2 },
     ],
   },
+  {
+    id: 'royal-crown',
+    stage: 4,
+    emoji: '👑',
+    title: { es: 'Corona de Azulejos', en: 'Tiled Crown' },
+    instruction: {
+      es: '¡Gran reto final! Encaja las cinco piezas de cerámica para completar los 16 cuadros.',
+      en: 'Grand final challenge! Fit all five ceramic tiles to complete all 16 squares.',
+    },
+    pieces: [
+      makePiece('p1', 'T-tile', 0),
+      makePiece('p2', 'T-tile', 1),
+      makePiece('p3', 'domino', 2),
+      makePiece('p4', 'domino', 3),
+      makePiece('p5', 'square', 4),
+    ],
+    solution: [
+      { pieceId: 'p1', x: 0, y: 0, rotation: 0 },
+      { pieceId: 'p2', x: 1, y: 1, rotation: 2 },
+      { pieceId: 'p3', x: 3, y: 0, rotation: 1 },
+      { pieceId: 'p4', x: 0, y: 1, rotation: 1 },
+      { pieceId: 'p5', x: 1, y: 3, rotation: 0 },
+    ],
+  },
 ];
 
 // Validate and fix any overlapping blueprint definitions cleanly: let's guarantee every catalog entry
@@ -389,6 +413,27 @@ export function generateMosaic(rng: Rng, stage: number): MosaicPuzzle {
   return toPuzzle(chosen);
 }
 
+/** Returns the top-most, then left-most filled cell of a rotated piece, used as the click anchor. */
+export function pieceAnchor(cells: readonly GridCell[], rotation: Rotation): GridCell {
+  const rotated = rotateCells(cells, rotation);
+  let best = rotated[0];
+  for (const c of rotated) {
+    if (c.y < best.y || (c.y === best.y && c.x < best.x)) best = c;
+  }
+  return best;
+}
+
+/** Translates a clicked board cell `(cellX, cellY)` into a piece's bounding-box origin using its filled anchor. */
+export function anchorOriginForCell(
+  piece: MosaicPiece,
+  cellX: number,
+  cellY: number,
+  rotation: Rotation,
+): GridCell {
+  const anchor = pieceAnchor(piece.cells, rotation);
+  return { x: cellX - anchor.x, y: cellY - anchor.y };
+}
+
 export function getPlacedCells(piece: MosaicPiece, placement: MosaicPlacement): GridCell[] {
   return rotateCells(piece.cells, placement.rotation).map((c) => ({
     x: placement.x + c.x,
@@ -396,7 +441,7 @@ export function getPlacedCells(piece: MosaicPiece, placement: MosaicPlacement): 
   }));
 }
 
-/** Checks if placing `pieceId` at `(x, y)` with `rotation` fits cleanly on the blueprint without overlap. */
+/** Checks if placing `pieceId` at bounding-box origin `(x, y)` fits cleanly on the blueprint without overlap. */
 export function canPlacePiece(
   puzzle: MosaicPuzzle,
   placements: readonly MosaicPlacement[],
@@ -421,7 +466,22 @@ export function canPlacePiece(
   return candidate.every((c) => blueprintSet.has(cellKey(c.x, c.y)) && !occupied.has(cellKey(c.x, c.y)));
 }
 
-/** Places or moves a piece if valid; returns updated placements or null if invalid. */
+/** Checks if placing `pieceId` with its filled anchor on `(cellX, cellY)` fits cleanly. */
+export function canPlacePieceAtCell(
+  puzzle: MosaicPuzzle,
+  placements: readonly MosaicPlacement[],
+  pieceId: string,
+  cellX: number,
+  cellY: number,
+  rotation: Rotation,
+): boolean {
+  const piece = puzzle.pieces.find((p) => p.id === pieceId);
+  if (!piece) return false;
+  const origin = anchorOriginForCell(piece, cellX, cellY, rotation);
+  return canPlacePiece(puzzle, placements, pieceId, origin.x, origin.y, rotation);
+}
+
+/** Places or moves a piece at bounding-box origin `(x, y)`; returns updated placements or null if invalid. */
 export function placePiece(
   puzzle: MosaicPuzzle,
   placements: readonly MosaicPlacement[],
@@ -432,6 +492,21 @@ export function placePiece(
 ): MosaicPlacement[] | null {
   if (!canPlacePiece(puzzle, placements, pieceId, x, y, rotation)) return null;
   return [...placements.filter((p) => p.pieceId !== pieceId), { pieceId, x, y, rotation }];
+}
+
+/** Places or moves a piece with its filled anchor aligned to clicked cell `(cellX, cellY)`. */
+export function placePieceAtCell(
+  puzzle: MosaicPuzzle,
+  placements: readonly MosaicPlacement[],
+  pieceId: string,
+  cellX: number,
+  cellY: number,
+  rotation: Rotation,
+): MosaicPlacement[] | null {
+  const piece = puzzle.pieces.find((p) => p.id === pieceId);
+  if (!piece) return null;
+  const origin = anchorOriginForCell(piece, cellX, cellY, rotation);
+  return placePiece(puzzle, placements, pieceId, origin.x, origin.y, rotation);
 }
 
 export function removePiece(placements: readonly MosaicPlacement[], pieceId: string): MosaicPlacement[] {

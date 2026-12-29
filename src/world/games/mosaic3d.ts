@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
-  canPlacePiece,
+  anchorOriginForCell,
+  canPlacePieceAtCell,
   cellKey,
   generateMosaic,
   getPlacedCells,
@@ -10,7 +11,7 @@ import {
   mosaicMistake,
   nextRotation,
   pieceAtCell,
-  placePiece,
+  placePieceAtCell,
   removePiece,
   rotateCells,
   type GridCell,
@@ -44,7 +45,7 @@ export class MosaicStation3D implements WorldGameStation {
   readonly title = 'Patio de Mosaicos';
   readonly emoji = '🧩';
   readonly position: THREE.Vector3;
-  readonly interactRadius = 8.0;
+  readonly interactRadius = 8.8;
   readonly cameraPos: THREE.Vector3;
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
@@ -79,8 +80,8 @@ export class MosaicStation3D implements WorldGameStation {
     this.cameraPos = new THREE.Vector3(pad.x, pad.height + 7.2, pad.z + 12.2);
     this.cameraLookAt = new THREE.Vector3(pad.x, pad.height + 2.25, pad.z - 0.1);
 
-    // Sunlit Mediterranean stone courtyard terrace
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 5.7, 0.36, 12), toonMat(0xf6dfa8));
+    // Sunlit Mediterranean stone courtyard terrace (wide enough for 5-piece tile tray)
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.7, 0.36, 16), toonMat(0xf6dfa8));
     floor.position.set(0, 0.18, -0.2);
     floor.receiveShadow = true;
     addInkOutline(floor, 1.02);
@@ -193,6 +194,7 @@ export class MosaicStation3D implements WorldGameStation {
     this.active = false;
     this.banner.visible = true;
     this.hoverCell = null;
+    this.celebrateTimer = 0;
     clearGroup(this.ghostGroup);
     this.ctx = null;
   }
@@ -204,13 +206,13 @@ export class MosaicStation3D implements WorldGameStation {
     this.rotation = 0;
   }
 
-  private startPuzzle(): void {
+  private startPuzzle(initialMessage: string | null = null): void {
     this.puzzle = generateMosaic(this.rng, this.index);
     this.placements = [];
     this.selectedPieceId = this.puzzle.pieces[0]?.id ?? null;
     this.rotation = 0;
     this.hoverCell = null;
-    this.message = null;
+    this.message = initialMessage;
     this.rebuildBoard();
     this.rebuildTray();
     speakEnglish(this.puzzle.instruction.en, { mode: 'event', role: 'event' });
@@ -255,9 +257,10 @@ export class MosaicStation3D implements WorldGameStation {
   private rebuildGhost(): void {
     clearGroup(this.ghostGroup);
     if (!this.hoverCell || !this.selectedPieceId || this.done) return;
+    if (pieceAtCell(this.puzzle, this.placements, this.hoverCell.x, this.hoverCell.y) !== null) return;
     const piece = this.puzzle.pieces.find((p) => p.id === this.selectedPieceId);
     if (!piece) return;
-    const valid = canPlacePiece(
+    const valid = canPlacePieceAtCell(
       this.puzzle,
       this.placements,
       piece.id,
@@ -265,13 +268,17 @@ export class MosaicStation3D implements WorldGameStation {
       this.hoverCell.y,
       this.rotation,
     );
+    const origin = anchorOriginForCell(piece, this.hoverCell.x, this.hoverCell.y, this.rotation);
     const mat = new THREE.MeshBasicMaterial({
       color: valid ? 0x2ec4b6 : 0xff6b6b,
       transparent: true,
       opacity: 0.58,
     });
     for (const c of rotateCells(piece.cells, this.rotation)) {
-      const pos = this.cellToTablePos(this.hoverCell.x + c.x, this.hoverCell.y + c.y);
+      const gx = origin.x + c.x;
+      const gy = origin.y + c.y;
+      if (gx < -1 || gx > this.puzzle.width || gy < -1 || gy > this.puzzle.height) continue;
+      const pos = this.cellToTablePos(gx, gy);
       const ghost = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.92), mat);
       ghost.position.set(pos.x, pos.y + 0.34, pos.z);
       this.ghostGroup.add(ghost);
@@ -282,7 +289,8 @@ export class MosaicStation3D implements WorldGameStation {
     clearGroup(this.trayGroup);
     const placedIds = new Set(this.placements.map((p) => p.pieceId));
     const count = this.puzzle.pieces.length;
-    const spacing = count >= 5 ? 1.85 : 2.15;
+    const spacing = count >= 5 ? 1.66 : 2.05;
+    const baseWidth = count >= 5 ? 1.42 : 1.55;
 
     this.puzzle.pieces.forEach((piece, idx) => {
       const isPlaced = placedIds.has(piece.id);
@@ -292,7 +300,7 @@ export class MosaicStation3D implements WorldGameStation {
       g.position.set(x, isSelected ? 0.32 : 0, 0);
 
       const base = new THREE.Mesh(
-        new THREE.BoxGeometry(1.55, 0.14, 1.35),
+        new THREE.BoxGeometry(baseWidth, 0.14, 1.35),
         toonMat(isSelected ? 0xffd23f : 0xfffaf0),
       );
       addInkOutline(base, 1.04);
@@ -316,9 +324,9 @@ export class MosaicStation3D implements WorldGameStation {
           addInkOutline(sq, 1.08);
           g.add(sq);
         }
+        g.userData.trayPieceId = piece.id;
       }
 
-      g.userData.trayPieceId = piece.id;
       this.trayGroup.add(g);
     });
   }
@@ -366,7 +374,7 @@ export class MosaicStation3D implements WorldGameStation {
     }
 
     if (!this.selectedPieceId) return;
-    const nextPlacements = placePiece(
+    const nextPlacements = placePieceAtCell(
       this.puzzle,
       this.placements,
       this.selectedPieceId,
@@ -385,6 +393,7 @@ export class MosaicStation3D implements WorldGameStation {
     }
 
     this.placements = nextPlacements;
+    this.hoverCell = null;
     playSfx('pop');
     this.message = null;
 
@@ -408,9 +417,7 @@ export class MosaicStation3D implements WorldGameStation {
         this.renderHud();
       } else {
         const doneTitle = this.puzzle.title.es;
-        this.startPuzzle();
-        this.message = `🧩 ¡${doneTitle} listo! Ganaste ${badge}.`;
-        this.renderHud();
+        this.startPuzzle(`🧩 ¡${doneTitle} listo! Ganaste ${badge}.`);
       }
       return;
     }
@@ -490,6 +497,7 @@ export class MosaicStation3D implements WorldGameStation {
           disabled: this.placements.length === 0,
           onClick: () => {
             this.placements = [];
+            this.message = null;
             this.pickNextUnplaced();
             playSfx('remove');
             this.rebuildBoard();
@@ -524,12 +532,19 @@ export class MosaicStation3D implements WorldGameStation {
     if (boardHits.length > 0) {
       const cell = pickUserData<GridCell>(boardHits[0].object, 'boardCell');
       if (cell) {
+        const owner = pieceAtCell(this.puzzle, this.placements, cell.x, cell.y);
+        if (owner) {
+          if (this.hoverCell) {
+            this.hoverCell = null;
+            this.rebuildGhost();
+          }
+          return '↩️ Clic para levantar esta baldosa';
+        }
         if (!this.hoverCell || cellKey(this.hoverCell.x, this.hoverCell.y) !== cellKey(cell.x, cell.y)) {
           this.hoverCell = cell;
           this.rebuildGhost();
         }
-        const owner = pieceAtCell(this.puzzle, this.placements, cell.x, cell.y);
-        return owner ? '↩️ Clic para levantar esta baldosa' : '🧩 Clic para encajar la baldosa';
+        return '🧩 Clic para encajar la baldosa';
       }
     }
     if (this.hoverCell) {
@@ -564,6 +579,7 @@ export class MosaicStation3D implements WorldGameStation {
   }
 
   onKeyDown(e: KeyboardEvent): boolean {
+    if (this.done || !this.selectedPieceId) return false;
     if (e.key === 'r' || e.key === 'R') {
       this.rotateSelected();
       return true;
@@ -571,8 +587,12 @@ export class MosaicStation3D implements WorldGameStation {
     return false;
   }
 
-  update(dt: number, elapsed: number): void {
+  update(dt: number, elapsed: number, reducedMotion = false): void {
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+    if (reducedMotion) {
+      this.turtleGroup.position.y = 0.36;
+      return;
+    }
     const bob = this.celebrateTimer > 0 ? Math.abs(Math.sin(elapsed * 11)) * 0.4 : Math.sin(elapsed * 1.9) * 0.04;
     this.turtleGroup.position.y = 0.36 + bob;
   }

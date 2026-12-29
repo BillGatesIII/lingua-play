@@ -20,7 +20,7 @@ import {
   mosaicMistake,
   nextRotation,
   pieceAtCell,
-  placePiece,
+  placePieceAtCell,
   removePiece,
   rotateCells,
   type MosaicPiece,
@@ -76,12 +76,12 @@ export const mosaicPage: Page = (ctx) => {
     rotation = 0;
   };
 
-  function rotateSelected() {
+  function rotateSelected(focusTarget?: string) {
     if (solved || closed || !selectedPieceId) return;
     rotation = nextRotation(rotation);
     playSfx('tick');
     speakEnglish('Rotate!', { mode: 'click' });
-    draw('rotate-tile');
+    draw(focusTarget);
   }
 
   function clickBoardCell(x: number, y: number, anchor?: HTMLElement) {
@@ -98,7 +98,7 @@ export const mosaicPage: Page = (ctx) => {
     }
 
     if (!selectedPieceId) return;
-    const updated = placePiece(puzzle, placements, selectedPieceId, x, y, rotation);
+    const updated = placePieceAtCell(puzzle, placements, selectedPieceId, x, y, rotation);
     if (!updated) {
       playSfx('oops');
       const fb = mosaicMistake(rng);
@@ -106,7 +106,7 @@ export const mosaicPage: Page = (ctx) => {
       const advice = diagnoseMosaicMistake(puzzle, remaining);
       speakEnglish(director.encourage(advice.hint), { anchor, mode: 'event' });
       message = fb.es;
-      draw('rotate-tile');
+      draw(`mcell-${x}-${y}`);
       return;
     }
 
@@ -134,7 +134,7 @@ export const mosaicPage: Page = (ctx) => {
     }
 
     pickNextUnplaced();
-    draw();
+    draw(selectedPieceId ? `mpiece-${selectedPieceId}` : undefined);
   }
 
   function next() {
@@ -162,12 +162,13 @@ export const mosaicPage: Page = (ctx) => {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'r' || e.key === 'R') {
-      const t = e.target as Element | null;
-      if (t?.closest?.('input,textarea,select')) return;
-      e.preventDefault();
-      rotateSelected();
-    }
+    if (solved || closed || !selectedPieceId) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== 'r' && e.key !== 'R') return;
+    const t = e.target as Element | null;
+    if (t?.closest?.('input,textarea,select,[contenteditable]')) return;
+    e.preventDefault();
+    rotateSelected();
   };
   document.addEventListener('keydown', onKeyDown);
 
@@ -209,7 +210,7 @@ export const mosaicPage: Page = (ctx) => {
       const board = h('div', {
         class: 'mosaic-board',
         style: `grid-template-columns:repeat(${puzzle.width}, minmax(2.8rem, 3.8rem))`,
-        role: 'grid',
+        role: 'group',
         'aria-label': `Tablero ${puzzle.title.es}`,
       });
 
@@ -250,8 +251,15 @@ export const mosaicPage: Page = (ctx) => {
               class: `mosaic-piece-btn ${isSelected ? 'mosaic-piece-btn--selected' : ''} ${isPlaced ? 'mosaic-piece-btn--placed' : ''}`.trim(),
               disabled: solved || isPlaced,
               'aria-pressed': isSelected ? 'true' : 'false',
+              'aria-label': isSelected
+                ? `${p.name.es}, rotación ${rotation * 90} grados (pulsar para girar)`
+                : p.name.es,
               'data-focus': `mpiece-${p.id}`,
               onclick: () => {
+                if (selectedPieceId === p.id) {
+                  rotateSelected(`mpiece-${p.id}`);
+                  return;
+                }
                 selectedPieceId = p.id;
                 rotation = 0;
                 playSfx('step');
@@ -280,11 +288,12 @@ export const mosaicPage: Page = (ctx) => {
             h('div', { class: 'mosaic-controls' },
               tray,
               h('div', { class: 'row' },
-                Button('🔄 Girar 90° (R)', {
+                Button(`🔄 Girar 90° (${rotation * 90}°)`, {
                   variant: 'secondary',
                   disabled: solved || !selectedPieceId,
                   focusKey: 'rotate-tile',
-                  onClick: () => rotateSelected(),
+                  ariaLabel: `Girar baldosa 90 grados, ángulo actual ${rotation * 90} grados`,
+                  onClick: () => rotateSelected('rotate-tile'),
                 }),
                 Button('🧹 Limpiar', {
                   variant: 'ghost',
@@ -294,7 +303,7 @@ export const mosaicPage: Page = (ctx) => {
                     pickNextUnplaced();
                     playSfx('remove');
                     message = null;
-                    draw();
+                    draw(selectedPieceId ? `mpiece-${selectedPieceId}` : 'rotate-tile');
                   },
                 })))),
         ]),

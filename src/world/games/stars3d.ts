@@ -128,6 +128,37 @@ export class StarsStation3D implements WorldGameStation {
     const standR = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 8), toonMat(0x8d5b34));
     standR.position.set(1.65, -2.5, -0.2);
     this.skyBoardGroup.add(outerFrame, backdrop, standL, standR, this.edgesGroup, this.starNodesGroup);
+
+    // Coordinate border labels (A–E bottom rim, 1–5 left rim) so 3D coach hints are never covered by the HUD bubble
+    const cols = ['A', 'B', 'C', 'D', 'E'];
+    for (let i = 0; i < STAR_GRID_SIZE; i++) {
+      const colPos = this.gridToLocal({ x: i, y: 0 });
+      const colLbl = createSignSprite(cols[i], {
+        bg: '#1e1b4b',
+        fg: '#ffd23f',
+        border: '#ffd23f',
+        width: 72,
+        height: 72,
+        fontSize: 42,
+        worldWidth: 0.44,
+      });
+      colLbl.position.set(colPos.x * 0.92, -1.92, 1.35);
+      this.skyBoardGroup.add(colLbl);
+
+      const rowPos = this.gridToLocal({ x: 0, y: i });
+      const rowLbl = createSignSprite(String(i + 1), {
+        bg: '#1e1b4b',
+        fg: '#ffd23f',
+        border: '#ffd23f',
+        width: 72,
+        height: 72,
+        fontSize: 42,
+        worldWidth: 0.44,
+      });
+      rowLbl.position.set(-2.54, rowPos.y, 0.22);
+      this.skyBoardGroup.add(rowLbl);
+    }
+
     this.group.add(this.skyBoardGroup);
 
     // Sculpted 3D Astronomer Fox "Luna" standing on the left
@@ -190,14 +221,15 @@ export class StarsStation3D implements WorldGameStation {
   exit(): void {
     this.active = false;
     this.banner.visible = true;
+    this.celebrateTimer = 0;
     this.ctx = null;
   }
 
-  private startPuzzle(): void {
+  private startPuzzle(initialMessage: string | null = null): void {
     this.puzzle = generateStarPuzzle(this.rng, this.index);
     this.selected = [];
     this.mistakes = 0;
-    this.message = null;
+    this.message = initialMessage;
     this.rebuildSky();
     speakEnglish(this.puzzle.instruction.en, { mode: 'event', role: 'event' });
     this.renderHud();
@@ -212,15 +244,20 @@ export class StarsStation3D implements WorldGameStation {
     const selSet = new Set(this.selected.map(pointKey));
     const litSet = new Set([...fixedSet, ...selSet]);
 
-    // Glowing cyan symmetry mirror axis beam
+    // Glowing cyan symmetry mirror axis beam positioned from puzzle.axis.index
     if (this.puzzle.axis) {
       const len = 3.85;
+      const offset = (this.puzzle.axis.index - (STAR_GRID_SIZE - 1) / 2) * 0.84;
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.042, 0.042, len, 8),
         toonMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 }),
       );
-      if (this.puzzle.axis.kind === 'horizontal') beam.rotation.z = Math.PI / 2;
-      beam.position.set(0, 0, 0.2);
+      if (this.puzzle.axis.kind === 'horizontal') {
+        beam.rotation.z = Math.PI / 2;
+        beam.position.set(0, -offset, 0.2);
+      } else {
+        beam.position.set(offset, 0, 0.2);
+      }
       this.edgesGroup.add(beam);
     }
 
@@ -240,7 +277,7 @@ export class StarsStation3D implements WorldGameStation {
       this.edgesGroup.add(bar);
     }
 
-    // 25 clickable star sockets
+    // 25 star sockets
     for (let y = 0; y < STAR_GRID_SIZE; y++) {
       for (let x = 0; x < STAR_GRID_SIZE; x++) {
         const pt = { x, y };
@@ -271,7 +308,7 @@ export class StarsStation3D implements WorldGameStation {
           node.add(dot);
         }
 
-        // Generous invisible hitbox for effortless clicking
+        // Generous invisible hitbox for effortless hovering/clicking
         const hit = new THREE.Mesh(
           new THREE.SphereGeometry(0.38, 8, 8),
           new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
@@ -285,8 +322,13 @@ export class StarsStation3D implements WorldGameStation {
 
   private tapStar(pt: StarPoint): void {
     if (this.done || !this.ctx || isFixedStar(this.puzzle, pt)) return;
+    const wasSelected = this.selected.some((p) => p.x === pt.x && p.y === pt.y);
     this.selected = toggleStarSelection(this.puzzle, this.selected, pt);
-    playNote(523.25 + (pt.x + pt.y) * 55, 0.2, 'sine');
+    if (wasSelected) {
+      playSfx('remove');
+    } else {
+      playNote(523.25 + (pt.x + pt.y) * 55, 0.2, 'sine');
+    }
     this.message = null;
     this.rebuildSky();
     this.renderHud();
@@ -311,16 +353,14 @@ export class StarsStation3D implements WorldGameStation {
         this.renderHud();
       } else {
         const solvedName = this.puzzle.name.es;
-        this.startPuzzle();
-        this.message = `✨ ¡${solvedName} brilla! Ganaste ${badge}.`;
-        this.renderHud();
+        this.startPuzzle(`✨ ¡${solvedName} brilla! Ganaste ${badge}.`);
       }
       return;
     }
 
     this.mistakes += 1;
     playSfx('oops');
-    const fb = starsMistake(this.rng);
+    const fb = starsMistake(this.rng, Boolean(this.puzzle.axis));
     const advice = diagnoseStarsMistake(this.puzzle, this.selected);
     this.message = fb.es;
     speakEnglish(this.mistakes >= 2 && advice ? advice.hint : fb.en, { mode: 'event', role: 'event' });
@@ -386,6 +426,7 @@ export class StarsStation3D implements WorldGameStation {
           disabled: this.selected.length === 0,
           onClick: () => {
             this.selected = [];
+            this.message = null;
             playSfx('remove');
             this.rebuildSky();
             this.renderHud();
@@ -402,6 +443,15 @@ export class StarsStation3D implements WorldGameStation {
     });
   }
 
+  getPointerCursor(raycaster: THREE.Raycaster): string | null {
+    if (this.done) return null;
+    const hits = raycaster.intersectObjects(this.starNodesGroup.children, true);
+    if (hits.length === 0) return null;
+    const pt = pickUserData<StarPoint>(hits[0].object, 'starPoint');
+    if (!pt) return null;
+    return isFixedStar(this.puzzle, pt) ? 'default' : 'pointer';
+  }
+
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (this.done) return null;
     const hits = raycaster.intersectObjects(this.starNodesGroup.children, true);
@@ -416,13 +466,17 @@ export class StarsStation3D implements WorldGameStation {
     const hits = raycaster.intersectObjects(this.starNodesGroup.children, true);
     if (hits.length === 0) return false;
     const pt = pickUserData<StarPoint>(hits[0].object, 'starPoint');
-    if (!pt) return false;
+    if (!pt || isFixedStar(this.puzzle, pt)) return false;
     this.tapStar(pt);
     return true;
   }
 
-  update(dt: number, elapsed: number): void {
+  update(dt: number, elapsed: number, reducedMotion = false): void {
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+    if (reducedMotion) {
+      this.foxGroup.position.y = 0.4;
+      return;
+    }
     this.domePivot.rotation.y = Math.sin(elapsed * 0.35) * 0.55;
     for (let i = 0; i < this.spinningStars.length; i++) {
       this.spinningStars[i].rotation.y = elapsed * 2.2 + i;

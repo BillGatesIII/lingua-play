@@ -203,11 +203,13 @@ export function playNote(
   type: OscillatorType = 'triangle',
 ): void {
   if (!loadProgress().settings.sound) return;
+  if (!Number.isFinite(freqHz) || freqHz <= 0) return;
   const ctx = getAudioContext();
   if (!ctx) return;
   const freq = Math.max(80, Math.min(2400, freqHz));
+  const dur = Number.isFinite(duration) ? Math.max(0.03, Math.min(2.0, duration)) : 0.24;
   playSteps(ctx, [
-    { delay: 0, freqStart: freq, duration, gain: 0.11, type },
-    { delay: 0, freqStart: freq * 2, duration: duration * 0.45, gain: 0.035, type: 'sine' },
+    { delay: 0, freqStart: freq, duration: dur, gain: 0.085, type },
+    { delay: 0, freqStart: freq * 2, duration: Math.max(0.02, dur * 0.45), gain: 0.028, type: 'sine' },
   ]);
 }

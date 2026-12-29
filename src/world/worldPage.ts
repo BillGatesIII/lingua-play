@@ -423,9 +423,13 @@ export const worldPage: Page = (ctx) => {
     } else {
       const pad = LANDMARK_PADS[id];
       const tx = pad.x;
-      const tz = id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden' || id === 'melody' || id === 'balance' || id === 'stars' || id === 'mosaic'
-        ? pad.z + 5.2
-        : pad.z;
+      const tz = id === 'melody'
+        ? pad.z + 6.4
+        : id === 'mosaic'
+          ? pad.z + 6.8
+          : id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden' || id === 'balance' || id === 'stars'
+            ? pad.z + 5.2
+            : pad.z;
       playerPos.set(tx, getTerrainHeight(tx, tz), tz);
     }
     walkTarget = null;
@@ -445,7 +449,8 @@ export const worldPage: Page = (ctx) => {
       onWalkTo: (id) => {
         closeModal();
         const pad = LANDMARK_PADS[id];
-        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + 4), pad.z + 4);
+        const dz = id === 'melody' ? 6.4 : id === 'mosaic' ? 6.8 : 4;
+        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + dz), pad.z + dz);
         afterSlideInteract = null;
         afterSlideWalkTarget = null;
         if (treehouseState === 'deck') {
@@ -1016,7 +1021,7 @@ export const worldPage: Page = (ctx) => {
     living.update(dt, elapsed, playerPos, reducedMotion);
     parrot.update(dt, reducedMotion ? 0 : elapsed, playerPos, playerYaw, moving);
     questDirector.update(dt, reducedMotion ? 0 : elapsed);
-    for (const st of stations) st.update(dt, elapsed);
+    for (const st of stations) st.update(dt, elapsed, reducedMotion);
     camCtrl.update(dt, playerPos, reducedMotion);
   });
 

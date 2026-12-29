@@ -43,7 +43,7 @@ export class MelodyStation3D implements WorldGameStation {
   readonly title = 'Arrecife Musical';
   readonly emoji = '🐚';
   readonly position: THREE.Vector3;
-  readonly interactRadius = 8.0;
+  readonly interactRadius = 8.8;
   readonly cameraPos: THREE.Vector3;
   readonly cameraLookAt: THREE.Vector3;
   readonly group = new THREE.Group();
@@ -64,11 +64,11 @@ export class MelodyStation3D implements WorldGameStation {
 
   private readonly banner: THREE.Sprite;
   private readonly shells = new Map<ShellNoteId, ShellVisual>();
+  private readonly shellGroups: THREE.Group[] = [];
   private readonly octopusGroup = new THREE.Group();
   private readonly batonGroup = new THREE.Group();
   private readonly tentacles: THREE.Mesh[] = [];
   private celebrateTimer = 0;
-  private animTime = 0;
 
   constructor(collisions: CollisionWorld) {
     const pad = LANDMARK_PADS.melody;
@@ -145,12 +145,12 @@ export class MelodyStation3D implements WorldGameStation {
       shellMesh.castShadow = true;
       addInkOutline(shellMesh, 1.06);
 
-      // Little glowing pearl bead tucked inside the front lip
+      // Little glowing pearl bead tucked neatly on the shell lip
       const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), toonMat(0xfffaf0));
-      pearl.position.set(0, 0.48, 0.64);
+      pearl.position.set(0, 0.32, 0.56);
       shellMesh.add(pearl);
 
-      // Expanding sound-wave ripple ring
+      // Expanding sound-wave ripple ring (decorative only: never steals raycasts)
       const rippleMat = new THREE.MeshBasicMaterial({
         color: note.colorHex,
         transparent: true,
@@ -160,6 +160,7 @@ export class MelodyStation3D implements WorldGameStation {
       const ripple = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.86, 20), rippleMat);
       ripple.rotation.x = -Math.PI / 2;
       ripple.position.y = 0.46;
+      ripple.raycast = () => {};
 
       const label = createSignSprite(`${note.emoji} ${note.solfege}`, {
         bg: '#ffffff',
@@ -174,6 +175,7 @@ export class MelodyStation3D implements WorldGameStation {
       g.add(pedestal, shellMesh, ripple, label);
       g.userData.noteId = note.id;
       this.group.add(g);
+      this.shellGroups.push(g);
       this.shells.set(note.id, {
         group: g,
         shellMesh,
@@ -269,22 +271,31 @@ export class MelodyStation3D implements WorldGameStation {
     this.banner.visible = true;
     this.clearDemoTimers();
     this.playingDemo = false;
+    this.celebrateTimer = 0;
+    this.shells.forEach((vis) => {
+      vis.pulse = 0;
+      vis.rippleMat.opacity = 0;
+      vis.shellMesh.position.y = vis.baseY;
+      vis.shellMesh.scale.set(1.12, 0.78, 1.05);
+      vis.mat.emissiveIntensity = 0.08;
+    });
     this.ctx = null;
   }
 
-  private startPuzzle(): void {
+  private startPuzzle(initialMessage: string | null = null): void {
     this.puzzle = generateMelody(this.rng, this.index);
     this.played = [];
     this.mistakes = 0;
-    this.message = null;
+    this.message = initialMessage;
     speakEnglish(this.puzzle.instruction.en, { mode: 'event', role: 'event' });
-    this.playDemo();
+    this.playDemo(false);
   }
 
-  private playDemo(): void {
+  private playDemo(clearMessage = true): void {
     this.clearDemoTimers();
     this.playingDemo = true;
     this.played = [];
+    if (clearMessage) this.message = null;
     this.renderHud();
 
     this.puzzle.demo.forEach((noteId, i) => {
@@ -339,9 +350,7 @@ export class MelodyStation3D implements WorldGameStation {
         finishStationRound(this.ctx);
         this.renderHud();
       } else {
-        this.startPuzzle();
-        this.message = `🎶 ¡Bravo! Ganaste ${badge}. Escucha la siguiente melodía.`;
-        this.renderHud();
+        this.startPuzzle(`🎶 ¡Bravo! Ganaste ${badge}. Escucha la siguiente melodía.`);
       }
       return;
     }
@@ -420,7 +429,7 @@ export class MelodyStation3D implements WorldGameStation {
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (this.done || this.playingDemo) return null;
-    const hits = raycaster.intersectObjects([...this.shells.values()].map((s) => s.group), true);
+    const hits = raycaster.intersectObjects(this.shellGroups, true);
     if (hits.length === 0) return null;
     const id = pickUserData<ShellNoteId>(hits[0].object, 'noteId');
     if (!id) return null;
@@ -430,7 +439,7 @@ export class MelodyStation3D implements WorldGameStation {
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     if (this.done || this.playingDemo) return false;
-    const hits = raycaster.intersectObjects([...this.shells.values()].map((s) => s.group), true);
+    const hits = raycaster.intersectObjects(this.shellGroups, true);
     if (hits.length === 0) return false;
     const id = pickUserData<ShellNoteId>(hits[0].object, 'noteId');
     if (!id) return false;
@@ -438,29 +447,39 @@ export class MelodyStation3D implements WorldGameStation {
     return true;
   }
 
-  update(dt: number, elapsed: number): void {
-    this.animTime += dt;
+  update(dt: number, elapsed: number, reducedMotion = false): void {
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
 
-    const bounce = this.celebrateTimer > 0 ? Math.abs(Math.sin(elapsed * 11)) * 0.45 : Math.sin(elapsed * 2.4) * 0.1;
-    this.octopusGroup.position.y = 0.6 + bounce;
-    this.octopusGroup.rotation.y = this.celebrateTimer > 0 ? Math.sin(elapsed * 9) * 0.45 : Math.sin(elapsed * 1.1) * 0.12;
-    this.batonGroup.rotation.z = -0.35 + Math.sin(elapsed * (this.playingDemo ? 10 : 3.2)) * 0.42;
+    if (reducedMotion) {
+      this.octopusGroup.position.y = 0.6;
+      this.octopusGroup.rotation.y = 0;
+      this.batonGroup.rotation.z = -0.35;
+      this.tentacles.forEach((t) => { t.position.y = 0.45; });
+    } else {
+      const bounce = this.celebrateTimer > 0 ? Math.abs(Math.sin(elapsed * 11)) * 0.45 : Math.sin(elapsed * 2.4) * 0.1;
+      this.octopusGroup.position.y = 0.6 + bounce;
+      this.octopusGroup.rotation.y = this.celebrateTimer > 0 ? Math.sin(elapsed * 9) * 0.45 : Math.sin(elapsed * 1.1) * 0.12;
+      this.batonGroup.rotation.z = -0.35 + Math.sin(elapsed * (this.playingDemo ? 10 : 3.2)) * 0.42;
 
-    this.tentacles.forEach((t, idx) => {
-      t.position.y = 0.45 + Math.sin(elapsed * 3.4 + idx * 0.9) * 0.08;
-    });
+      this.tentacles.forEach((t, idx) => {
+        t.position.y = 0.45 + Math.sin(elapsed * 3.4 + idx * 0.9) * 0.08;
+      });
+    }
 
     this.shells.forEach((vis) => {
       if (vis.pulse > 0) {
         vis.pulse = Math.max(0, vis.pulse - dt * 2.2);
         const s = Math.sin(vis.pulse * Math.PI);
-        vis.shellMesh.position.y = vis.baseY + s * 0.42;
-        vis.shellMesh.scale.set(1.12 + s * 0.18, 0.78 + s * 0.22, 1.05 + s * 0.18);
+        vis.shellMesh.position.y = reducedMotion ? vis.baseY : vis.baseY + s * 0.42;
+        vis.shellMesh.scale.set(
+          reducedMotion ? 1.12 : 1.12 + s * 0.18,
+          reducedMotion ? 0.78 : 0.78 + s * 0.22,
+          reducedMotion ? 1.05 : 1.05 + s * 0.18,
+        );
         vis.mat.emissiveIntensity = 0.08 + s * 0.95;
         const rScale = 1 + (1 - vis.pulse) * 1.35;
         vis.ripple.scale.setScalar(rScale);
-        vis.rippleMat.opacity = vis.pulse * 0.75;
+        vis.rippleMat.opacity = reducedMotion ? 0 : vis.pulse * 0.75;
       } else {
         vis.shellMesh.position.y = vis.baseY;
         vis.shellMesh.scale.set(1.12, 0.78, 1.05);

@@ -618,11 +618,11 @@ export function buildIslandTerrain(
     [-46, 36, 1.9],
     [-60, 4, 2.2],
     [57, -26, 2.1],
-    [54, 34, 1.8],
+    [57, 36, 1.8],
     [-36, -52, 2.5],
     [34, -52, 2.4],
     [22, 46, 1.6],
-    [-19, 44, 1.6],
+    [-32, 46, 1.6],
   ];
   for (const [rx, rz, rs] of rockCoords) {
     if (distToRailway(rx, rz) < 4.5 || isNearAnyPadOrPath(rx, rz, 1.4)) continue;

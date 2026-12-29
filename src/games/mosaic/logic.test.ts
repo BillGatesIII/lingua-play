@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../shared/rng';
 import {
   canPlacePiece,
+  canPlacePieceAtCell,
   generateMosaic,
   getPlacedCells,
   isMosaicSolved,
@@ -11,8 +12,10 @@ import {
   MOSAIC_LENGTH,
   mosaicMistake,
   nextRotation,
+  pieceAnchor,
   pieceAtCell,
   placePiece,
+  placePieceAtCell,
   removePiece,
   rotateCells,
 } from './logic';
@@ -25,12 +28,14 @@ describe('mosaic patio logic', () => {
     }
   });
 
-  it('verifies every catalog mosaic has an exact non-overlapping solvable blueprint', () => {
+  it('verifies every catalog mosaic has an exact non-overlapping solvable blueprint via clickable cells', () => {
+    const stageCounts = new Map<number, number>();
     for (const def of MOSAIC_CATALOG) {
+      stageCounts.set(def.stage, (stageCounts.get(def.stage) ?? 0) + 1);
       const totalArea = def.pieces.reduce((sum, p) => sum + p.cells.length, 0);
       const rng = mulberry32(1);
-      // Build directly via solution verification
       const used = new Set<string>();
+      const blueprint: { x: number; y: number }[] = [];
       for (const pl of def.solution) {
         const piece = def.pieces.find((p) => p.id === pl.pieceId);
         expect(piece, `${def.id} missing piece ${pl.pieceId}`).toBeDefined();
@@ -38,13 +43,45 @@ describe('mosaic patio logic', () => {
           const k = `${c.x},${c.y}`;
           expect(used.has(k), `${def.id} overlap at ${k} for ${pl.pieceId}`).toBe(false);
           used.add(k);
+          blueprint.push(c);
         }
       }
       expect(used.size, `${def.id} area mismatch`).toBe(totalArea);
 
+      // Verify puzzle is solvable in default piece order by clicking ONLY clickable empty blueprint cells
+      const puzzle = {
+        id: def.id,
+        title: def.title,
+        emoji: def.emoji,
+        stage: def.stage,
+        width: Math.max(...blueprint.map((c) => c.x)) + 1,
+        height: Math.max(...blueprint.map((c) => c.y)) + 1,
+        blueprint,
+        pieces: def.pieces,
+        instruction: { es: '', en: '' },
+      };
+      let placements: typeof def.solution = [];
+      for (const piece of def.pieces) {
+        const step = def.solution.find((s) => s.pieceId === piece.id)!;
+        const anchor = pieceAnchor(piece.cells, step.rotation);
+        const clickX = step.x + anchor.x;
+        const clickY = step.y + anchor.y;
+        expect(used.has(`${clickX},${clickY}`), `${def.id} anchor for ${piece.id} must be inside blueprint`).toBe(true);
+        expect(pieceAtCell(puzzle, placements, clickX, clickY), `${def.id} click cell must be empty before ${piece.id}`).toBeNull();
+        expect(canPlacePieceAtCell(puzzle, placements, piece.id, clickX, clickY, step.rotation)).toBe(true);
+        const next = placePieceAtCell(puzzle, placements, piece.id, clickX, clickY, step.rotation);
+        expect(next, `${def.id} failed to place ${piece.id} at (${clickX},${clickY})`).not.toBeNull();
+        placements = next!;
+      }
+      expect(isMosaicSolved(puzzle, placements), `${def.id} not solved`).toBe(true);
+
       // Verify generateMosaic produces solvable puzzles for every stage
       const generated = generateMosaic(rng, def.stage);
       expect(generated.blueprint.length).toBeGreaterThanOrEqual(6);
+    }
+    // Every stage 0..4 has at least 2 puzzles for replay variety
+    for (let s = 0; s < MOSAIC_LENGTH; s++) {
+      expect(stageCounts.get(s) ?? 0, `stage ${s} puzzle variety`).toBeGreaterThanOrEqual(2);
     }
   });
 

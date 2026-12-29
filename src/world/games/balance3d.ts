@@ -62,6 +62,7 @@ export class BalanceStation3D implements WorldGameStation {
   private readonly pointerMat = toonMat(0xff6b6b);
   private readonly clueBoardGroup = new THREE.Group();
   private readonly weightBins = new Map<WeightDenom, THREE.Group>();
+  private readonly weightBinGroups: THREE.Group[] = [];
   private readonly beaverGroup = new THREE.Group();
 
   private currentTilt = 0;
@@ -189,6 +190,7 @@ export class BalanceStation3D implements WorldGameStation {
       g.add(cyl, knob, tag);
       g.userData.weightDenom = denom;
       this.weightBins.set(denom, g);
+      this.weightBinGroups.push(g);
       this.group.add(g);
     });
 
@@ -238,14 +240,16 @@ export class BalanceStation3D implements WorldGameStation {
   exit(): void {
     this.active = false;
     this.banner.visible = true;
+    this.celebrateTimer = 0;
+    this.tiltVelocity = 0;
     this.ctx = null;
   }
 
-  private startPuzzle(): void {
+  private startPuzzle(initialMessage: string | null = null): void {
     this.puzzle = generateBalance(this.rng, this.index);
     this.weights = [];
     this.mistakes = 0;
-    this.message = null;
+    this.message = initialMessage;
     this.rebuildScaleVisuals();
     speakEnglish(this.puzzle.instruction.en, { mode: 'event', role: 'event' });
     this.renderHud();
@@ -304,10 +308,10 @@ export class BalanceStation3D implements WorldGameStation {
     this.leftCargoGroup.add(leftLbl);
 
     // Right pan fixed counterweight stone (if any)
-    let stackOffset = 0;
-    if (this.puzzle.rightFixedTotal > 0) {
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), toonMat(0x8d82a8));
-      stone.position.set(-0.48, 0.32, 0);
+    const hasStone = this.puzzle.rightFixedTotal > 0;
+    if (hasStone) {
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), toonMat(0x8d82a8));
+      stone.position.set(-0.58, 0.3, 0);
       stone.castShadow = true;
       addInkOutline(stone, 1.06);
       const stoneLbl = createSignSprite(`🪨 ${this.puzzle.rightFixedTotal} kg`, {
@@ -318,22 +322,23 @@ export class BalanceStation3D implements WorldGameStation {
         fontSize: 28,
         worldWidth: 1.35,
       });
-      stoneLbl.position.set(-0.48, 1.05, 0.35);
+      stoneLbl.position.set(-0.58, 1.25, 0.35);
       this.rightWeightsGroup.add(stone, stoneLbl);
-      stackOffset = 0.38;
     }
 
-    // Stacked clickable brass weights on the right pan (clicking removes!)
+    // Stacked clickable brass weights on the right pan (spaced clear of the stone and each other)
     this.weights.forEach((w, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const g = new THREE.Group();
-      const r = 0.24 + (w >= 10 ? 0.14 : w >= 5 ? 0.09 : w >= 2 ? 0.04 : 0);
+      const r = 0.18 + (w >= 10 ? 0.1 : w >= 5 ? 0.06 : w >= 2 ? 0.03 : 0);
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, 0.34, 10), toonMat(0xf5a800));
       mesh.castShadow = true;
       addInkOutline(mesh, 1.07);
       g.add(mesh);
-      g.position.set(stackOffset + (col === 0 ? -0.26 : 0.32), 0.2 + row * 0.36, 0);
+      const wx = hasStone ? (col === 0 ? 0.08 : 0.62) : (col === 0 ? -0.32 : 0.32);
+      const wz = col === 0 ? -0.14 : 0.14;
+      g.position.set(wx, 0.2 + row * 0.36, wz);
       g.userData.removeIndex = idx;
       this.rightWeightsGroup.add(g);
     });
@@ -348,7 +353,7 @@ export class BalanceStation3D implements WorldGameStation {
       fontSize: 32,
       worldWidth: 1.4,
     });
-    rightBadge.position.set(0.15, 1.35 + Math.ceil(this.weights.length / 2) * 0.32, 0.5);
+    rightBadge.position.set(0.18, 1.4 + Math.ceil(this.weights.length / 2) * 0.34, 0.5);
     this.rightWeightsGroup.add(rightBadge);
   }
 
@@ -390,9 +395,7 @@ export class BalanceStation3D implements WorldGameStation {
         finishStationRound(this.ctx);
         this.renderHud();
       } else {
-        this.startPuzzle();
-        this.message = `⚖️ ¡Nivelada! Ganaste ${badge}. Siguiente reto.`;
-        this.renderHud();
+        this.startPuzzle(`⚖️ ¡Nivelada! Ganaste ${badge}. Siguiente reto.`);
       }
       return;
     }
@@ -470,6 +473,7 @@ export class BalanceStation3D implements WorldGameStation {
           disabled: this.weights.length === 0,
           onClick: () => {
             this.weights = [];
+            this.message = null;
             playSfx('remove');
             this.rebuildScaleVisuals();
             this.renderHud();
@@ -487,27 +491,33 @@ export class BalanceStation3D implements WorldGameStation {
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (this.done) return null;
-    const binHits = raycaster.intersectObjects([...this.weightBins.values()], true);
-    if (binHits.length > 0) {
-      const denom = pickUserData<WeightDenom>(binHits[0].object, 'weightDenom');
-      if (denom !== undefined) return `🏋️ Añadir pesa de ${denom} kg`;
+    if (this.weights.length < 10) {
+      const binHits = raycaster.intersectObjects(this.weightBinGroups, true);
+      if (binHits.length > 0) {
+        const denom = pickUserData<WeightDenom>(binHits[0].object, 'weightDenom');
+        if (denom !== undefined) return `🏋️ Añadir pesa de ${denom} kg`;
+      }
     }
     const panHits = raycaster.intersectObjects(this.rightWeightsGroup.children, true);
     if (panHits.length > 0) {
       const idx = pickUserData<number>(panHits[0].object, 'removeIndex');
-      if (idx !== undefined) return '↩️ Quitar pesa del platillo';
+      if (idx !== undefined && this.weights[idx] !== undefined) {
+        return `↩️ Quitar pesa de ${this.weights[idx]} kg`;
+      }
     }
     return null;
   }
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     if (this.done) return false;
-    const binHits = raycaster.intersectObjects([...this.weightBins.values()], true);
-    if (binHits.length > 0) {
-      const denom = pickUserData<WeightDenom>(binHits[0].object, 'weightDenom');
-      if (denom !== undefined) {
-        this.addWeight(denom);
-        return true;
+    if (this.weights.length < 10) {
+      const binHits = raycaster.intersectObjects(this.weightBinGroups, true);
+      if (binHits.length > 0) {
+        const denom = pickUserData<WeightDenom>(binHits[0].object, 'weightDenom');
+        if (denom !== undefined) {
+          this.addWeight(denom);
+          return true;
+        }
       }
     }
     const panHits = raycaster.intersectObjects(this.rightWeightsGroup.children, true);
@@ -521,25 +531,34 @@ export class BalanceStation3D implements WorldGameStation {
     return false;
   }
 
-  update(dt: number, elapsed: number): void {
+  update(dt: number, elapsed: number, reducedMotion = false): void {
     const safeDt = Math.min(dt, 0.05);
     if (this.celebrateTimer > 0) this.celebrateTimer = Math.max(0, this.celebrateTimer - safeDt);
 
-    // Smooth spring physics for the wooden balance beam!
-    const targetTilt = -beamTiltNormalized(this.puzzle, this.weights) * 0.28;
-    const springK = 24;
-    const damping = 6.5;
-    this.tiltVelocity += ((targetTilt - this.currentTilt) * springK - this.tiltVelocity * damping) * safeDt;
-    this.currentTilt += this.tiltVelocity * safeDt;
+    // Smooth spring physics for the wooden balance beam (level when idle in overworld)
+    const targetTilt = this.active ? -beamTiltNormalized(this.puzzle, this.weights) * 0.28 : 0;
+    if (reducedMotion) {
+      this.currentTilt = targetTilt;
+      this.tiltVelocity = 0;
+    } else {
+      const springK = 24;
+      const damping = 6.5;
+      this.tiltVelocity += ((targetTilt - this.currentTilt) * springK - this.tiltVelocity * damping) * safeDt;
+      this.currentTilt += this.tiltVelocity * safeDt;
+    }
     this.beamPivot.rotation.z = this.currentTilt;
     this.leftPanPivot.rotation.z = -this.currentTilt;
     this.rightPanPivot.rotation.z = -this.currentTilt;
 
-    const balanced = isBalanced(this.puzzle, this.weights);
+    const balanced = this.active && isBalanced(this.puzzle, this.weights);
     this.pointerMat.color.setHex(balanced ? 0x2f9e44 : 0xff6b6b);
 
     // Cheerful beaver idle & celebration hop
-    const hop = this.celebrateTimer > 0 ? Math.abs(Math.sin(elapsed * 12)) * 0.45 : Math.sin(elapsed * 2.5) * 0.05;
+    const hop = reducedMotion
+      ? 0
+      : this.celebrateTimer > 0
+        ? Math.abs(Math.sin(elapsed * 12)) * 0.45
+        : Math.sin(elapsed * 2.5) * 0.05;
     this.beaverGroup.position.y = 0.35 + hop;
   }
 }

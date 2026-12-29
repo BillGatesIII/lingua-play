@@ -568,18 +568,18 @@ export function diagnoseMelodyMistake(
   wrongIndex: number,
   expected: ShellNoteId,
 ): CoachAdvice {
-  const expectedName = SHELL_BY_ID[expected].name.en;
+  const expectedShell = SHELL_BY_ID[expected];
   if (puzzle.mode === 'mirror') {
     return {
       first: 'Remember, play the melody backwards!',
       hint: wrongIndex === 0
-        ? `Start from the very last shell Coral played — listen for ${expectedName}!`
-        : `Go backwards one note at a time! The next shell is ${expectedName}.`,
+        ? `Start from the very last shell Coral played — try the ${expectedShell.solfege} shell (${expectedShell.name.en})!`
+        : `Go backwards one note at a time! Listen again for note ${wrongIndex + 1}.`,
     };
   }
   return {
     hint: wrongIndex === 0
-      ? `Tap Listen again — the melody begins on ${expectedName}!`
+      ? `Tap Listen again — watch the very first shell (${expectedShell.solfege})!`
       : `Almost! Listen to the melody again and watch note ${wrongIndex + 1}.`,
   };
 }
@@ -632,17 +632,27 @@ export function diagnoseStarsMistake(
         : `Light up ${numberWord(left, 'en')} more stars to finish the constellation!`,
     };
   }
-  if (evalRes.matched.length > 0 && evalRes.missing.length > 0) {
+  if (!puzzle.axis) {
     const hintStar = evalRes.missing[0];
     return {
+      first: 'Check the corners of the shape!',
+      hint: hintStar
+        ? `Line up the missing corner on row ${hintStar.y + 1} to close the shape!`
+        : 'Line up the missing corner with the same row and column as the other stars!',
+    };
+  }
+  if (evalRes.matched.length > 0 && evalRes.missing.length > 0) {
+    const hintStar = evalRes.missing[0];
+    const colLetter = coordLabel(hintStar)[0];
+    return {
       first: 'Some of your stars are spot on!',
-      hint: puzzle.axis
-        ? `Check the mirror distance across the glowing line — try row ${hintStar.y + 1}!`
-        : `Look near ${coordLabel(hintStar)} to close the shape!`,
+      hint: puzzle.axis.kind === 'horizontal'
+        ? `Check the reflection below the glowing line in column ${colLetter}!`
+        : `Check the mirror distance across the glowing line on row ${hintStar.y + 1}!`,
     };
   }
   return {
-    hint: puzzle.axis?.kind === 'horizontal'
+    hint: puzzle.axis.kind === 'horizontal'
       ? 'Count how many rows above the glowing horizon line each star sits, then mirror it below!'
       : 'Count how many squares from the centre line each star sits, then mirror it across!',
   };
@@ -652,7 +662,7 @@ export function diagnoseStarsMistake(
 export function diagnoseMosaicMistake(puzzle: MosaicPuzzle, remainingPieces: number): CoachAdvice {
   return {
     hint: remainingPieces <= 1
-      ? 'Just one tile left! Try rotating it to match the empty shape.'
-      : `Turn the tile with rotate, or pick up a placed tile to rearrange ${puzzle.title.en}!`,
+      ? 'Just one tile left! Tap Rotate or press R to match the empty shape.'
+      : `Tap Rotate (or press R), or pick up a placed tile to rearrange ${puzzle.title.en}!`,
   };
 }

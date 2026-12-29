@@ -371,12 +371,12 @@ function buildGearMesh(id: GearId): THREE.Group {
     }
     case 'coral-headphones': {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 16, Math.PI), main);
-      band.position.y = -0.04;
+      band.position.y = -0.42;
       g.add(band);
       for (const side of [-1, 1]) {
         const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12), accent);
         cup.rotation.z = Math.PI / 2;
-        cup.position.set(side * 0.52, -0.1, 0);
+        cup.position.set(side * 0.52, -0.42, 0);
         g.add(cup);
       }
       break;
@@ -437,16 +437,16 @@ function buildGearMesh(id: GearId): THREE.Group {
       break;
     }
     case 'astro-visor': {
-      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.04, 6, 16), main);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.525, 0.038, 6, 16), main);
       strap.rotation.x = Math.PI / 2;
-      strap.position.y = 0.86;
+      strap.position.y = 0.02;
       const visor = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.2, 0.16),
-        toonMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.35 }),
+        new THREE.BoxGeometry(0.62, 0.2, 0.14),
+        toonMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.72 }),
       );
-      visor.position.set(0, 0.86, 0.44);
+      visor.position.set(0, 0.02, 0.48);
       const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), accent);
-      star.position.set(0.32, 0.94, 0.44);
+      star.position.set(0.32, 0.1, 0.48);
       g.add(strap, visor, star);
       break;
     }
@@ -507,6 +507,7 @@ export class AvatarRig {
   readonly rightLeg = new THREE.Group();
 
   private readonly headAnchor = new THREE.Group();
+  private readonly faceAnchor = new THREE.Group();
   private readonly backAnchor = new THREE.Group();
   private readonly handAnchor = new THREE.Group();
   private readonly accessoryAnchor = new THREE.Group();
@@ -640,9 +641,9 @@ export class AvatarRig {
     this.glassesGroup.add(bridge);
     this.headGroup.add(this.glassesGroup);
 
-    // Hair & Hat anchor
+    // Hair, Hat & Face-accessory anchors
     this.headAnchor.position.set(0, 0.42, 0);
-    this.headGroup.add(this.hairContainer, this.headAnchor);
+    this.headGroup.add(this.hairContainer, this.headAnchor, this.faceAnchor);
     this.bodyPivot.add(this.headGroup);
 
     this.applyAppearance(avatar, equipped);
@@ -673,19 +674,24 @@ export class AvatarRig {
       const nextId = equipped[slot];
       if (nextId === this.currentEquipped[slot]) continue;
       this.currentEquipped[slot] = nextId;
-      const anchor = slot === 'hat'
-        ? this.headAnchor
+      const anchorsToClear = slot === 'hat'
+        ? [this.headAnchor]
         : slot === 'back'
-          ? this.backAnchor
+          ? [this.backAnchor]
           : slot === 'hand'
-            ? this.handAnchor
-            : this.accessoryAnchor;
-      for (const child of [...anchor.children]) {
-        disposeObjectTree(child);
-        anchor.remove(child);
+            ? [this.handAnchor]
+            : [this.accessoryAnchor, this.faceAnchor];
+      for (const a of anchorsToClear) {
+        for (const child of [...a.children]) {
+          disposeObjectTree(child);
+          a.remove(child);
+        }
       }
       if (nextId) {
-        anchor.add(buildGearMesh(nextId));
+        const targetAnchor = slot === 'accessory' && nextId === 'astro-visor'
+          ? this.faceAnchor
+          : anchorsToClear[0];
+        targetAnchor.add(buildGearMesh(nextId));
       }
     }
   }

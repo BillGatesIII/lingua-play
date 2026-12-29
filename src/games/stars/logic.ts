@@ -149,17 +149,25 @@ export function generateStarPuzzle(rng: Rng, stage: number): StarPuzzle {
           [{ x: 4, y: 2 }, { x: 2, y: 4 }],
           [{ x: 2, y: 4 }, { x: 0, y: 2 }],
           [{ x: 0, y: 2 }, { x: 2, y: 0 }],
+          [{ x: 2, y: 0 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 2, y: 4 }],
+          [{ x: 0, y: 2 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 4, y: 2 }],
         ],
       },
       {
         name: { es: 'Cometa Gemelo', en: 'Twin Kite' },
-        fixed: [{ x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 4 }],
+        fixed: [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 4 }],
         targets: [{ x: 3, y: 2 }, { x: 2, y: 0 }],
         edges: [
           [{ x: 2, y: 0 }, { x: 3, y: 2 }],
           [{ x: 3, y: 2 }, { x: 2, y: 4 }],
           [{ x: 2, y: 4 }, { x: 1, y: 2 }],
           [{ x: 1, y: 2 }, { x: 2, y: 0 }],
+          [{ x: 1, y: 2 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 3, y: 2 }],
+          [{ x: 2, y: 0 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 2, y: 4 }],
         ],
       },
       {
@@ -167,8 +175,10 @@ export function generateStarPuzzle(rng: Rng, stage: number): StarPuzzle {
         fixed: [{ x: 2, y: 2 }, { x: 2, y: 0 }, { x: 1, y: 2 }],
         targets: [{ x: 3, y: 2 }, { x: 2, y: 4 }],
         edges: [
-          [{ x: 2, y: 0 }, { x: 2, y: 4 }],
-          [{ x: 1, y: 2 }, { x: 3, y: 2 }],
+          [{ x: 2, y: 0 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 2, y: 4 }],
+          [{ x: 1, y: 2 }, { x: 2, y: 2 }],
+          [{ x: 2, y: 2 }, { x: 3, y: 2 }],
           [{ x: 2, y: 0 }, { x: 3, y: 2 }],
           [{ x: 2, y: 0 }, { x: 1, y: 2 }],
         ],
@@ -280,10 +290,18 @@ export interface StarEvaluation {
 }
 
 export function evaluateStars(puzzle: StarPuzzle, selected: readonly StarPoint[]): StarEvaluation {
+  const uniqueSelected: StarPoint[] = [];
+  const selectedKeys = new Set<string>();
+  for (const s of selected) {
+    const k = pointKey(s);
+    if (!selectedKeys.has(k)) {
+      selectedKeys.add(k);
+      uniqueSelected.push(s);
+    }
+  }
   const targetKeys = new Set(puzzle.targetStars.map(pointKey));
-  const selectedKeys = new Set(selected.map(pointKey));
-  const matched = selected.filter((s) => targetKeys.has(pointKey(s)));
-  const extra = selected.filter((s) => !targetKeys.has(pointKey(s)));
+  const matched = uniqueSelected.filter((s) => targetKeys.has(pointKey(s)));
+  const extra = uniqueSelected.filter((s) => !targetKeys.has(pointKey(s)));
   const missing = puzzle.targetStars.filter((t) => !selectedKeys.has(pointKey(t)));
   return {
     solved: extra.length === 0 && missing.length === 0,
@@ -293,7 +311,19 @@ export function evaluateStars(puzzle: StarPuzzle, selected: readonly StarPoint[]
   };
 }
 
-export function starsMistake(rng: Rng): Bi {
+export function starsMistake(rng: Rng, hasAxis = true): Bi {
+  if (!hasAxis) {
+    return pick(rng, [
+      {
+        es: '☄️ ¡Casi cierras la figura! Alinea la esquina con la misma fila y columna que las otras estrellas.',
+        en: 'Almost closed the shape! Line up the corner with the same row and column as the other stars.',
+      },
+      {
+        es: '🔭 Luna revisa las esquinas: «¡Mira qué columna y qué fila cierran el rectángulo!»',
+        en: 'Luna checks the corners: "See which column and row complete the rectangle!"',
+      },
+    ]);
+  }
   return pick(rng, [
     {
       es: '☄️ ¡Un cometa cruzó por ahí! Cuenta los pasos desde la línea brillante.',

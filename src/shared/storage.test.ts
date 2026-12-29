@@ -20,6 +20,8 @@ describe('storage', () => {
       market: { served: -3, stickers: ['🍎', 5] },
       compass: { found: 2.7 },
       colors: { painted: 1, colours: ['🟣'] },
+      melody: { played: -2, badges: ['🎵', 99, '🎵'] },
+      balance: { weighed: 3.9, badges: ['⚖️', null] },
     });
     expect(p.settings).toEqual({ sound: true });
     expect(p.market).toEqual({ served: 0, stickers: ['🍎'] });
@@ -30,6 +32,10 @@ describe('storage', () => {
     expect(p.detective).toEqual({ solved: 0, badges: [] });
     expect(p.words).toEqual({ solved: 0, badges: [] });
     expect(p.garden).toEqual({ planted: 0, flowers: [] });
+    expect(p.melody).toEqual({ played: 0, badges: ['🎵'] });
+    expect(p.balance).toEqual({ weighed: 3, badges: ['⚖️'] });
+    expect(p.stars).toEqual({ charted: 0, badges: [] });
+    expect(p.mosaic).toEqual({ tiled: 0, badges: [] });
   });
 
   it('persists updates and can be erased', () => {

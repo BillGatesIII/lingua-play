@@ -18,7 +18,7 @@ export const SHELL_NOTES: readonly ShellNote[] = [
   { id: 'do', emoji: '🐚', solfege: 'Do', name: { es: 'Perla', en: 'pearl' }, freq: 523.25, hex: '#ff6b6b', colorHex: 0xff6b6b },
   { id: 're', emoji: '⭐', solfege: 'Re', name: { es: 'Estrella', en: 'star' }, freq: 587.33, hex: '#ffd23f', colorHex: 0xffd23f },
   { id: 'mi', emoji: '🌊', solfege: 'Mi', name: { es: 'Ola', en: 'wave' }, freq: 659.25, hex: '#2ec4b6', colorHex: 0x2ec4b6 },
-  { id: 'sol', emoji: '🌺', solfege: 'Sol', name: { es: 'Coral', en: 'coral' }, freq: 783.99, hex: '#ff7eb6', colorHex: 0xff7eb6 },
+  { id: 'sol', emoji: '🌺', solfege: 'Sol', name: { es: 'Hibisco', en: 'hibiscus' }, freq: 783.99, hex: '#ff7eb6', colorHex: 0xff7eb6 },
   { id: 'la', emoji: '🌙', solfege: 'La', name: { es: 'Luna', en: 'moon' }, freq: 880.0, hex: '#7c5cff', colorHex: 0x7c5cff },
 ];
 
@@ -84,7 +84,7 @@ function buildMusicalSequence(rng: Rng, length: number, allowRepeats: boolean, a
     if (avoidPalindrome && isPalindrome(seq)) continue;
     return seq;
   }
-  const fallback: ShellNoteId[] = length === 3 ? ['do', 'mi', 'la'] : ['do', 're', 'sol', 'la'];
+  const fallback: ShellNoteId[] = length === 3 ? ['do', 'mi', 'la'] : ['do', 're', 'mi', 'sol', 'la'];
   return fallback.slice(0, length);
 }
 
