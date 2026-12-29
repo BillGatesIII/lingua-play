@@ -110,6 +110,10 @@ const STATIONS = [
   { rowLabel: 'Plaza de Pistas', file: '12-station-detective.png' },
   { rowLabel: 'Torre del Búho', file: '13-station-words.png' },
   { rowLabel: 'Jardín de Maya', file: '14-station-garden.png' },
+  { rowLabel: 'Arrecife Musical', file: '15-station-melody.png' },
+  { rowLabel: 'Taller de Balanzas', file: '16-station-balance.png' },
+  { rowLabel: 'Observatorio Estelar', file: '17-station-stars.png' },
+  { rowLabel: 'Patio de Mosaicos', file: '18-station-mosaic.png' },
 ];
 
 async function capture(page, filename, captured) {
@@ -256,17 +260,17 @@ async function main() {
       }
     }
 
-    // 15. Album modal (LP2- code & shelves)
+    // 19. Album modal (LP2- code & shelves)
     await page.getByRole('button', { name: /Álbum/i }).click();
     await waitFrames(page, 350);
-    await capture(page, '15-album-modal.png', captured);
+    await capture(page, '19-album-modal.png', captured);
     await page.getByRole('button', { name: 'Cerrar álbum' }).click();
     await waitFrames(page, 300);
 
-    // 16. Classic 2D view
+    // 20. Classic 2D view
     await page.getByRole('link', { name: /Vista 2D/i }).click();
     await waitFrames(page, 600);
-    await capture(page, '16-classic-2d.png', captured);
+    await capture(page, '20-classic-2d.png', captured);
 
     console.log('\n=== Visual Check Summary ===');
     console.log(`Screenshots: ${captured.length}`);
@@ -274,7 +278,7 @@ async function main() {
     console.log(`Page errors: ${pageErrors.length}`);
     if (consoleErrors.length) console.log('Console errors detail:', consoleErrors);
     if (pageErrors.length) console.log('Page errors detail:', pageErrors);
-    if (consoleErrors.length || pageErrors.length || captured.length !== 16) {
+    if (consoleErrors.length || pageErrors.length || captured.length !== 20) {
       process.exitCode = 1;
     }
   } finally {

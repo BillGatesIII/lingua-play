@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { balancePage } from '../games/balance/balance';
 import { PAINT_ZONES } from '../games/colors/chameleonSvg';
 import { colorsPage } from '../games/colors/colors';
 import { compassPage } from '../games/compass/compass';
 import { detectivePage } from '../games/detective/detective';
 import { gardenPage } from '../games/garden/garden';
 import { marketPage } from '../games/market/market';
+import { melodyPage } from '../games/melody/melody';
+import { mosaicPage } from '../games/mosaic/mosaic';
 import { recipePage } from '../games/recipe/recipe';
+import { starsPage } from '../games/stars/stars';
 import { stationPage } from '../games/station/station';
 import { wordsPage } from '../games/words/words';
 import { completeGameRound, loadBreakState, resetBreakState, startPlayBreak } from '../shared/playBreak';
@@ -38,6 +42,10 @@ describe('pages smoke & Spanish UI rendering', () => {
     ['detective', detectivePage],
     ['words', wordsPage],
     ['garden', gardenPage],
+    ['melody', melodyPage],
+    ['balance', balancePage],
+    ['stars', starsPage],
+    ['mosaic', mosaicPage],
   ];
 
   it.each(pages)('renders %s in Spanish and cleans up cleanly', (_name, page) => {
@@ -165,7 +173,7 @@ describe('pages smoke & Spanish UI rendering', () => {
   it('shows no standalone Escuchar en inglés button and triggers English voice on bubble hover', () => {
     vi.useFakeTimers();
     try {
-      for (const page of [marketPage, compassPage, colorsPage, recipePage, stationPage, detectivePage, wordsPage, gardenPage]) {
+      for (const page of [marketPage, compassPage, colorsPage, recipePage, stationPage, detectivePage, wordsPage, gardenPage, melodyPage, balancePage, starsPage, mosaicPage]) {
         const root = document.createElement('main');
         document.body.append(root);
         const cleanup = page({ root, refresh: () => {} });
@@ -539,7 +547,7 @@ describe('pages smoke & Spanish UI rendering', () => {
       const cleanup = landingPage({ root, refresh: () => {} });
 
       const icons = root.querySelectorAll<HTMLElement>('[data-motion]');
-      expect(icons.length).toBe(28);
+      expect(icons.length).toBe(40);
       expect(root.querySelectorAll('.is-alive').length).toBe(0);
 
       vi.advanceTimersByTime(800);

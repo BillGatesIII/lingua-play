@@ -32,6 +32,10 @@ const SHELF_ORDER: readonly RewardShelf[] = [
   'detective',
   'words',
   'garden',
+  'melody',
+  'balance',
+  'stars',
+  'mosaic',
 ];
 
 interface CatalogEntry {
@@ -58,6 +62,10 @@ function shelfItems(p: Progress, shelf: RewardShelf): string[] {
     case 'detective': return p.detective.badges;
     case 'words': return p.words.badges;
     case 'garden': return p.garden.flowers;
+    case 'melody': return p.melody.badges;
+    case 'balance': return p.balance.badges;
+    case 'stars': return p.stars.badges;
+    case 'mosaic': return p.mosaic.badges;
   }
 }
 
@@ -71,6 +79,10 @@ function setShelfItems(p: Progress, shelf: RewardShelf, items: string[]): void {
     case 'detective': p.detective.badges = items; break;
     case 'words': p.words.badges = items; break;
     case 'garden': p.garden.flowers = items; break;
+    case 'melody': p.melody.badges = items; break;
+    case 'balance': p.balance.badges = items; break;
+    case 'stars': p.stars.badges = items; break;
+    case 'mosaic': p.mosaic.badges = items; break;
   }
 }
 
@@ -177,6 +189,10 @@ export function decodeAlbumCode(raw: string): DecodeAlbumResult {
     detective: [],
     words: [],
     garden: [],
+    melody: [],
+    balance: [],
+    stars: [],
+    mosaic: [],
   };
 
   let count = 0;
@@ -461,6 +477,10 @@ export function decodeWorldCode(raw: string): DecodeWorldResult {
     detective: [],
     words: [],
     garden: [],
+    melody: [],
+    balance: [],
+    stars: [],
+    mosaic: [],
   };
   let stickerCount = 0;
   const stickerDecodeCount = Math.min(catalogLen, CATALOG.length);

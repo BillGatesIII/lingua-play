@@ -1,9 +1,13 @@
+import { balanceDiff, type BalancePuzzle } from '../games/balance/logic';
 import { COLORS, recipePots, type ColorId, type PotId } from '../games/colors/logic';
 import type { Pos } from '../games/compass/logic';
 import { HATS, SNACKS, matchesPredicate, type CluePredicate, type Suspect } from '../games/detective/logic';
 import type { PatternPuzzle } from '../games/garden/logic';
 import { PRODUCTS, sumCoins, type Basket, type Order } from '../games/market/logic';
+import { SHELL_BY_ID, type MelodyPuzzle, type ShellNoteId } from '../games/melody/logic';
+import type { MosaicPuzzle } from '../games/mosaic/logic';
 import { INGREDIENTS, quartersText, type Recipe, type VerbId } from '../games/recipe/logic';
+import { coordLabel, evaluateStars, type StarPoint, type StarPuzzle } from '../games/stars/logic';
 import { sameTime, toMinutes, type ClockTime, type TrainChallenge } from '../games/station/logic';
 import type { WordPuzzle } from '../games/words/logic';
 import { joinList, numberWord, type Lang } from './i18n';
@@ -556,4 +560,99 @@ export function diagnosePatternMistake(puzzle: PatternPuzzle, chosen: number): C
   }
 
   return { hint: `Look at how the numbers jump from pot to pot!${dirHint}` };
+}
+
+/** Diagnoses a wrong shell tap in Melody Reef. */
+export function diagnoseMelodyMistake(
+  puzzle: MelodyPuzzle,
+  wrongIndex: number,
+  expected: ShellNoteId,
+): CoachAdvice {
+  const expectedName = SHELL_BY_ID[expected].name.en;
+  if (puzzle.mode === 'mirror') {
+    return {
+      first: 'Remember, play the melody backwards!',
+      hint: wrongIndex === 0
+        ? `Start from the very last shell Coral played — listen for ${expectedName}!`
+        : `Go backwards one note at a time! The next shell is ${expectedName}.`,
+    };
+  }
+  return {
+    hint: wrongIndex === 0
+      ? `Tap Listen again — the melody begins on ${expectedName}!`
+      : `Almost! Listen to the melody again and watch note ${wrongIndex + 1}.`,
+  };
+}
+
+/** Diagnoses why a Balance Workshop scale is not level yet. */
+export function diagnoseBalanceMistake(
+  puzzle: BalancePuzzle,
+  addedWeights: readonly number[],
+): CoachAdvice | null {
+  const diff = balanceDiff(puzzle, addedWeights);
+  if (diff === 0) return null;
+  const gap = Math.abs(diff);
+  const unit = gap === 1 ? 'one kilogram' : `${numberWord(gap, 'en')} kilograms`;
+  if (diff < 0) {
+    if (gap <= 2) {
+      return {
+        first: `So close! Just ${unit} too light!`,
+        hint: `Add ${unit} to the right pan to level the beam!`,
+      };
+    }
+    return {
+      hint: puzzle.clue
+        ? 'Check the clue card and add more weight to the right pan!'
+        : 'The right pan is still too light — add more brass weights!',
+    };
+  }
+  if (gap <= 2) {
+    return {
+      first: `So close! Just ${unit} too heavy!`,
+      hint: `Take off ${unit} from the right pan!`,
+    };
+  }
+  return {
+    hint: 'The right pan is too heavy — tap a weight on the pan to take it off!',
+  };
+}
+
+/** Diagnoses a constellation attempt in Star Observatory. */
+export function diagnoseStarsMistake(
+  puzzle: StarPuzzle,
+  selected: readonly StarPoint[],
+): CoachAdvice | null {
+  const evalRes = evaluateStars(puzzle, selected);
+  if (evalRes.solved) return null;
+  if (selected.length < puzzle.targetStars.length) {
+    const left = puzzle.targetStars.length - selected.length;
+    return {
+      hint: left === 1
+        ? 'Light up one more star to finish the constellation!'
+        : `Light up ${numberWord(left, 'en')} more stars to finish the constellation!`,
+    };
+  }
+  if (evalRes.matched.length > 0 && evalRes.missing.length > 0) {
+    const hintStar = evalRes.missing[0];
+    return {
+      first: 'Some of your stars are spot on!',
+      hint: puzzle.axis
+        ? `Check the mirror distance across the glowing line — try row ${hintStar.y + 1}!`
+        : `Look near ${coordLabel(hintStar)} to close the shape!`,
+    };
+  }
+  return {
+    hint: puzzle.axis?.kind === 'horizontal'
+      ? 'Count how many rows above the glowing horizon line each star sits, then mirror it below!'
+      : 'Count how many squares from the centre line each star sits, then mirror it across!',
+  };
+}
+
+/** Gives a friendly spatial hint when a tile will not fit in Mosaic Patio. */
+export function diagnoseMosaicMistake(puzzle: MosaicPuzzle, remainingPieces: number): CoachAdvice {
+  return {
+    hint: remainingPieces <= 1
+      ? 'Just one tile left! Try rotating it to match the empty shape.'
+      : `Turn the tile with rotate, or pick up a placed tile to rearrange ${puzzle.title.en}!`,
+  };
 }

@@ -9,11 +9,11 @@ import {
 import { defaultProgress } from './storage';
 
 describe('gear catalog & unlocks', () => {
-  it('has 27 unique gear items covering all 4 slots and every game plus quests', () => {
-    expect(GEAR_CATALOG.length).toBe(27);
+  it('has 39 unique gear items covering all 4 slots and every game plus quests', () => {
+    expect(GEAR_CATALOG.length).toBe(39);
     const ids = new Set(GEAR_CATALOG.map((item) => item.id));
-    expect(ids.size).toBe(27);
-    expect(Object.keys(GEAR_BY_ID).length).toBe(27);
+    expect(ids.size).toBe(39);
+    expect(Object.keys(GEAR_BY_ID).length).toBe(39);
 
     const slots = new Set(GEAR_CATALOG.map((item) => item.slot));
     expect([...slots].sort()).toEqual(['accessory', 'back', 'hand', 'hat']);

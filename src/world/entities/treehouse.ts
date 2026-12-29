@@ -296,7 +296,7 @@ export class TreehouseBase {
     collisions.addCircle(pad.x + 4.4, pad.z + 2.6, 1.0);
     this.hammockPos = new THREE.Vector3(pad.x + 4.4, pad.height, pad.z + 2.6);
 
-    // 8 Physical Trophy pedestals ringing the front & sides of Mi Refugio deck
+    // 12 Physical Trophy pedestals ringing the front & sides of Mi Refugio deck
     const trophyConfigs: { key: string; x: number; z: number; color: number; shape: string }[] = [
       { key: 'market', x: -2.4, z: 0.9, color: 0xffd23f, shape: 'crate' },
       { key: 'compass', x: -1.6, z: 1.35, color: 0x0e7490, shape: 'chest' },
@@ -306,6 +306,10 @@ export class TreehouseBase {
       { key: 'detective', x: 2.4, z: 0.45, color: 0xf5a800, shape: 'lens' },
       { key: 'words', x: -2.4, z: -0.2, color: 0x6d28d9, shape: 'book' },
       { key: 'garden', x: 2.4, z: -0.55, color: 0xff9ecb, shape: 'flower' },
+      { key: 'melody', x: -2.4, z: -2.15, color: 0x2ec4b6, shape: 'flower' },
+      { key: 'balance', x: 2.4, z: -1.45, color: 0xf5a800, shape: 'train' },
+      { key: 'stars', x: 2.4, z: -2.2, color: 0x7c5cff, shape: 'flower' },
+      { key: 'mosaic', x: -2.4, z: 0.35, color: 0xff7eb6, shape: 'train' },
     ];
 
     for (const cfg of trophyConfigs) {
@@ -353,6 +357,10 @@ export class TreehouseBase {
       detective: progress.detective.badges.length,
       words: progress.words.badges.length,
       garden: progress.garden.flowers.length,
+      melody: progress.melody.badges.length,
+      balance: progress.balance.badges.length,
+      stars: progress.stars.badges.length,
+      mosaic: progress.mosaic.badges.length,
     };
     for (const [key, count] of Object.entries(counts)) {
       const slot = this.trophySlots[key];

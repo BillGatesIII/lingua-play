@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { WorldLights } from './moods';
 import { addInkOutline, createBlobShadow, createSignSprite, toonMat } from './toonMaterials';
 
-export const ISLAND_RADIUS = 62;
+export const ISLAND_RADIUS = 74;
 export const WATER_Y = 0;
 
 export type LandmarkId =
@@ -16,7 +16,11 @@ export type LandmarkId =
   | 'station'
   | 'detective'
   | 'words'
-  | 'garden';
+  | 'garden'
+  | 'melody'
+  | 'balance'
+  | 'stars'
+  | 'mosaic';
 
 export interface LandmarkPad {
   id: LandmarkId;
@@ -38,6 +42,10 @@ export const LANDMARK_PADS: Record<LandmarkId, LandmarkPad> = {
   words: { id: 'words', x: 32.5, z: 3.5, padRadius: 8.0, height: 3.4 },
   garden: { id: 'garden', x: 23, z: 21, padRadius: 8.5, height: 2.2 },
   compass: { id: 'compass', x: 0, z: 33, padRadius: 6.5, height: 1.4 },
+  melody: { id: 'melody', x: -24, z: 32, padRadius: 8.0, height: 1.7 },
+  balance: { id: 'balance', x: 25, z: -37, padRadius: 8.0, height: 3.5 },
+  stars: { id: 'stars', x: -45, z: -6, padRadius: 8.0, height: 3.8 },
+  mosaic: { id: 'mosaic', x: 43, z: 21, padRadius: 8.0, height: 2.5 },
 };
 
 export const PATH_SEGMENTS: readonly [readonly [number, number], readonly [number, number]][] = [
@@ -55,6 +63,15 @@ export const PATH_SEGMENTS: readonly [readonly [number, number], readonly [numbe
   [[0, 0], [0, 31]],             // Plaza -> Compass Dock
   [[23, 21], [0, 31]],           // Garden -> Compass Dock
   [[-26, 4.5], [0, 31]],         // Market -> Compass Dock
+  // Scenic paths to the four expanded island destinations
+  [[-26, 4.5], [-24, 32]],       // Market -> Melody Reef
+  [[-24, 32], [0, 31]],          // Melody Reef -> Compass Dock
+  [[-26, 4.5], [-45, -6]],       // Market -> Star Observatory
+  [[-28, -16.5], [-45, -6]],     // Recipe -> Star Observatory
+  [[2, -39.5], [25, -37]],       // Station -> Balance Workshop
+  [[26, -18.5], [25, -37]],      // Colors -> Balance Workshop
+  [[32.5, 3.5], [43, 21]],       // Words -> Mosaic Patio
+  [[23, 21], [43, 21]],          // Garden -> Mosaic Patio
 ];
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -117,22 +134,25 @@ export function getTerrainHeight(x: number, z: number): number {
 
 const RAILWAY_CONTROL_XZ: readonly [number, number][] = [
   [LANDMARK_PADS.station.x, LANDMARK_PADS.station.z - 4.8],
-  [22, -42],
-  [38, -28],
-  [46, -8],
-  [47, 10],
-  [38, 29],
-  [25, 36],
-  [14, 30],
+  [22, -49],
+  [40, -40],
+  [48, -22],
+  [52, -2],
+  [55, 16],
+  [50, 34],
+  [32, 37],
+  [16, 30],
   [10.5, 20.5],
   [0, 18.5],
   [-12, 19.5],
-  [-28, 25],
-  [-41, 14],
-  [-44, -4],
-  [-42, -23],
-  [-30, -37],
-  [-15, -45],
+  [-24, 19.0],
+  [-38, 17.5],
+  [-51, 9],
+  [-57, -6],
+  [-54, -22],
+  [-42, -36],
+  [-28, -44],
+  [-14, -47],
 ];
 
 let cachedRailwayPoints: THREE.Vector3[] | null = null;
@@ -398,8 +418,8 @@ export function buildIslandTerrain(
   const group = new THREE.Group();
 
   // Sculpted island mesh
-  const size = 148;
-  const segs = 112;
+  const size = 176;
+  const segs = 128;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -475,7 +495,7 @@ export function buildIslandTerrain(
   group.add(centerStar);
 
   // Turquoise stylized ocean plane
-  const waterGeo = new THREE.PlaneGeometry(320, 320, 36, 36);
+  const waterGeo = new THREE.PlaneGeometry(380, 380, 36, 36);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = toonMat(0x169cc2, { transparent: true, opacity: 0.9, steps: 3 });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
@@ -485,7 +505,7 @@ export function buildIslandTerrain(
   group.add(waterMesh);
 
   // Contour-following shoreline foam texture matching exact island & south lagoon waterline
-  const foamSize = 156;
+  const foamSize = 184;
   const texSize = 256;
   const foamCanvas = document.createElement('canvas');
   foamCanvas.width = texSize;
@@ -572,9 +592,9 @@ export function buildIslandTerrain(
   };
 
   const placedTrees: [number, number][] = [];
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 150; i++) {
     const angle = nextRand() * Math.PI * 2;
-    const radius = 14 + nextRand() * 38;
+    const radius = 14 + nextRand() * 50;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
     if (isNearAnyPadOrPath(tx, tz, 1.4)) continue;
@@ -590,19 +610,19 @@ export function buildIslandTerrain(
     group.add(makeTree(tx, tz, scale, kind, sharedAssets));
     collisions.addCircle(tx, tz, 0.65 * scale);
     placedTrees.push([tx, tz]);
-    if (placedTrees.length >= 64) break;
+    if (placedTrees.length >= 80) break;
   }
 
   // Decorative stylized boulders around the coast & ridge (clear of railway, pads & paths)
   const rockCoords: [number, number, number][] = [
-    [-44, 24, 1.8],
-    [-51, -8, 2.2],
-    [47, -24, 2.1],
-    [45, 31, 1.7],
-    [-33, -44, 2.5],
-    [28, -46, 2.4],
-    [19, 41, 1.5],
-    [-19, 40, 1.6],
+    [-46, 36, 1.9],
+    [-60, 4, 2.2],
+    [57, -26, 2.1],
+    [54, 34, 1.8],
+    [-36, -52, 2.5],
+    [34, -52, 2.4],
+    [22, 46, 1.6],
+    [-19, 44, 1.6],
   ];
   for (const [rx, rz, rs] of rockCoords) {
     if (distToRailway(rx, rz) < 4.5 || isNearAnyPadOrPath(rx, rz, 1.4)) continue;

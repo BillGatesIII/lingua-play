@@ -1,9 +1,13 @@
+import { BALANCE_BADGE_NAMES } from '../games/balance/logic';
 import { ALL_TARGETS, COLORS } from '../games/colors/logic';
 import { TREASURE_NAMES } from '../games/compass/logic';
 import { MYSTERIES } from '../games/detective/logic';
 import { FLOWER_NAMES } from '../games/garden/logic';
 import { PRODUCTS } from '../games/market/logic';
+import { MELODY_BADGE_NAMES } from '../games/melody/logic';
+import { MOSAIC_BADGE_NAMES } from '../games/mosaic/logic';
 import { DISHES } from '../games/recipe/logic';
+import { STAR_BADGE_NAMES } from '../games/stars/logic';
 import { DESTINATIONS } from '../games/station/logic';
 import { WORDS } from '../games/words/logic';
 
@@ -15,7 +19,11 @@ export type RewardShelf =
   | 'station'
   | 'detective'
   | 'words'
-  | 'garden';
+  | 'garden'
+  | 'melody'
+  | 'balance'
+  | 'stars'
+  | 'mosaic';
 
 const fromPairs = (pairs: Iterable<readonly [string, string]>): Record<string, string> =>
   Object.fromEntries(pairs);
@@ -30,6 +38,10 @@ export const SHELF_EMOJI_ENGLISH: Record<RewardShelf, Record<string, string>> = 
   detective: fromPairs(MYSTERIES.map((m) => [m.emoji, m.name] as const)),
   words: fromPairs(WORDS.map((w) => [w.emoji, w.answer.en] as const)),
   garden: { ...FLOWER_NAMES },
+  melody: { ...MELODY_BADGE_NAMES },
+  balance: { ...BALANCE_BADGE_NAMES },
+  stars: { ...STAR_BADGE_NAMES },
+  mosaic: { ...MOSAIC_BADGE_NAMES },
 };
 
 export function rewardEmojiEnglish(shelf: RewardShelf, emoji: string): string | undefined {

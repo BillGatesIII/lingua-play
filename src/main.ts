@@ -3,12 +3,16 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/games.css';
 import './styles/world.css';
+import { balancePage } from './games/balance/balance';
 import { colorsPage } from './games/colors/colors';
 import { compassPage } from './games/compass/compass';
 import { detectivePage } from './games/detective/detective';
 import { gardenPage } from './games/garden/garden';
 import { marketPage } from './games/market/market';
+import { melodyPage } from './games/melody/melody';
+import { mosaicPage } from './games/mosaic/mosaic';
 import { recipePage } from './games/recipe/recipe';
+import { starsPage } from './games/stars/stars';
 import { stationPage } from './games/station/station';
 import { wordsPage } from './games/words/words';
 import { landingPage } from './pages/landing';
@@ -57,6 +61,10 @@ const routes: Record<string, Page> = {
   '/detective': detectivePage,
   '/words': wordsPage,
   '/garden': gardenPage,
+  '/melody': melodyPage,
+  '/balance': balancePage,
+  '/stars': starsPage,
+  '/mosaic': mosaicPage,
 };
 
 const app = document.getElementById('app')!;

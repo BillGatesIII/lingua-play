@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { BALANCE_BADGES } from '../games/balance/logic';
 import { ALL_TARGETS, COLORS } from '../games/colors/logic';
 import { TREASURES } from '../games/compass/logic';
 import { MYSTERIES } from '../games/detective/logic';
 import { FLOWERS } from '../games/garden/logic';
 import { PRODUCTS } from '../games/market/logic';
+import { MELODY_BADGES } from '../games/melody/logic';
+import { MOSAIC_BADGES } from '../games/mosaic/logic';
 import { DISHES } from '../games/recipe/logic';
+import { STAR_BADGES } from '../games/stars/logic';
 import { DESTINATIONS } from '../games/station/logic';
 import { WORDS } from '../games/words/logic';
 import { rewardEmojiEnglish, rewardShelfTotal, type RewardShelf } from './rewards';
@@ -31,6 +35,10 @@ describe('reward emoji English labels', () => {
       ['detective', MYSTERIES.map((m) => m.emoji)],
       ['words', WORDS.map((w) => w.emoji)],
       ['garden', FLOWERS],
+      ['melody', MELODY_BADGES],
+      ['balance', BALANCE_BADGES],
+      ['stars', STAR_BADGES],
+      ['mosaic', MOSAIC_BADGES],
     ];
     for (const [shelf, emojis] of cases) {
       expect(new Set(emojis).size, `${shelf} duplicate reward emoji`).toBe(emojis.length);

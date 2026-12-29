@@ -195,3 +195,19 @@ export function playSfx(kind: SfxKind): void {
   if (!ctx) return;
   playSteps(ctx, stepsForKind(kind));
 }
+
+/** Plays a warm melodic chime at `freqHz` (used by Melody Reef, Star Observatory, etc.). */
+export function playNote(
+  freqHz: number,
+  duration = 0.24,
+  type: OscillatorType = 'triangle',
+): void {
+  if (!loadProgress().settings.sound) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const freq = Math.max(80, Math.min(2400, freqHz));
+  playSteps(ctx, [
+    { delay: 0, freqStart: freq, duration, gain: 0.11, type },
+    { delay: 0, freqStart: freq * 2, duration: duration * 0.45, gain: 0.035, type: 'sine' },
+  ]);
+}

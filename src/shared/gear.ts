@@ -41,7 +41,23 @@ export type GearId =
   // Dynamic World Quests
   | 'explorer-hat'
   | 'star-backpack'
-  | 'firefly-lantern';
+  | 'firefly-lantern'
+  // Melody Reef
+  | 'coral-headphones'
+  | 'maraca-wand'
+  | 'shell-cape'
+  // Balance Workshop
+  | 'builder-helmet'
+  | 'golden-wrench'
+  | 'gear-pack'
+  // Star Observatory
+  | 'astro-visor'
+  | 'star-wand'
+  | 'cosmos-cape'
+  // Mosaic Patio
+  | 'mosaic-visor'
+  | 'tile-trowel'
+  | 'turtle-shell-pack';
 
 export type GearUnlockSource = RewardShelf | 'quests';
 
@@ -57,7 +73,7 @@ export interface GearItem {
   flair?: GearFlair;
 }
 
-/** Fixed order catalog (27 items). Order is significant for LP2- bitmask encoding. */
+/** Fixed order catalog (39 items). Existing prefix order is frozen for LP2- bitmask compatibility. */
 export const GEAR_CATALOG: readonly GearItem[] = [
   // Market Quest
   {
@@ -341,6 +357,131 @@ export const GEAR_CATALOG: readonly GearItem[] = [
     primaryColor: '#ffd23f',
     accentColor: '#ff6b6b',
   },
+  // Melody Reef
+  {
+    id: 'coral-headphones',
+    slot: 'hat',
+    emoji: '🎧',
+    name: { es: 'Auriculares de coral', en: 'coral headphones' },
+    source: 'melody',
+    requiredCount: 1,
+    primaryColor: '#2ec4b6',
+    accentColor: '#ff7eb6',
+  },
+  {
+    id: 'maraca-wand',
+    slot: 'hand',
+    emoji: '🪇',
+    name: { es: 'Maraca tropical', en: 'tropical maraca' },
+    source: 'melody',
+    requiredCount: 3,
+    primaryColor: '#ffd23f',
+    accentColor: '#ff6b6b',
+  },
+  {
+    id: 'shell-cape',
+    slot: 'back',
+    emoji: '🐚',
+    name: { es: 'Capa de caracola', en: 'seashell cape' },
+    source: 'melody',
+    requiredCount: 5,
+    primaryColor: '#ff7eb6',
+    accentColor: '#ffd23f',
+  },
+  // Balance Workshop
+  {
+    id: 'builder-helmet',
+    slot: 'hat',
+    emoji: '⛑️',
+    name: { es: 'Casco de ingeniero', en: 'engineer helmet' },
+    source: 'balance',
+    requiredCount: 1,
+    primaryColor: '#ffd23f',
+    accentColor: '#ff6b6b',
+  },
+  {
+    id: 'golden-wrench',
+    slot: 'hand',
+    emoji: '🔧',
+    name: { es: 'Llave dorada', en: 'golden wrench' },
+    source: 'balance',
+    requiredCount: 3,
+    primaryColor: '#f5a800',
+    accentColor: '#1f1b3d',
+  },
+  {
+    id: 'gear-pack',
+    slot: 'back',
+    emoji: '⚙️',
+    name: { es: 'Mochila de engranajes', en: 'gear pack' },
+    source: 'balance',
+    requiredCount: 5,
+    primaryColor: '#8d5b34',
+    accentColor: '#ffd23f',
+  },
+  // Star Observatory
+  {
+    id: 'astro-visor',
+    slot: 'accessory',
+    emoji: '🥽',
+    name: { es: 'Gafas estelares', en: 'starlight goggles' },
+    source: 'stars',
+    requiredCount: 1,
+    primaryColor: '#5b3df5',
+    accentColor: '#ffd23f',
+  },
+  {
+    id: 'star-wand',
+    slot: 'hand',
+    emoji: '🪄',
+    name: { es: 'Varita de estrellas', en: 'starlight wand' },
+    source: 'stars',
+    requiredCount: 3,
+    primaryColor: '#ffd23f',
+    accentColor: '#7c5cff',
+    flair: 'sparkleJump',
+  },
+  {
+    id: 'cosmos-cape',
+    slot: 'back',
+    emoji: '🌌',
+    name: { es: 'Capa cósmica', en: 'cosmic cape' },
+    source: 'stars',
+    requiredCount: 5,
+    primaryColor: '#2c1e66',
+    accentColor: '#ffd23f',
+  },
+  // Mosaic Patio
+  {
+    id: 'mosaic-visor',
+    slot: 'hat',
+    emoji: '🧢',
+    name: { es: 'Visera de mosaico', en: 'mosaic visor' },
+    source: 'mosaic',
+    requiredCount: 1,
+    primaryColor: '#2ec4b6',
+    accentColor: '#ffd23f',
+  },
+  {
+    id: 'tile-trowel',
+    slot: 'hand',
+    emoji: '🧩',
+    name: { es: 'Paleta artesana', en: 'artisan trowel' },
+    source: 'mosaic',
+    requiredCount: 3,
+    primaryColor: '#ff6b6b',
+    accentColor: '#ffd23f',
+  },
+  {
+    id: 'turtle-shell-pack',
+    slot: 'back',
+    emoji: '🐢',
+    name: { es: 'Caparazón mosaico', en: 'mosaic turtle shell' },
+    source: 'mosaic',
+    requiredCount: 5,
+    primaryColor: '#2f9e44',
+    accentColor: '#ffd23f',
+  },
 ];
 
 export const GEAR_BY_ID: Record<GearId, GearItem> = Object.fromEntries(
@@ -363,6 +504,10 @@ const SOURCE_LABELS: Record<GearUnlockSource, Bi> = {
   detective: { es: 'Plaza de Pistas', en: 'Mystery Detective' },
   words: { es: 'Torre del Búho', en: 'Word Workshop' },
   garden: { es: 'Jardín de Maya', en: 'Bloom Garden' },
+  melody: { es: 'Arrecife Musical', en: 'Melody Reef' },
+  balance: { es: 'Taller de Balanzas', en: 'Balance Workshop' },
+  stars: { es: 'Observatorio Estelar', en: 'Star Observatory' },
+  mosaic: { es: 'Patio de Mosaicos', en: 'Mosaic Patio' },
   quests: { es: 'Misiones de la isla', en: 'Island quests' },
 };
 
@@ -380,6 +525,10 @@ export function progressCountForSource(
     case 'detective': return Math.max(progress.detective.badges.length, progress.detective.solved);
     case 'words': return Math.max(progress.words.badges.length, progress.words.solved);
     case 'garden': return Math.max(progress.garden.flowers.length, progress.garden.planted);
+    case 'melody': return Math.max(progress.melody.badges.length, progress.melody.played);
+    case 'balance': return Math.max(progress.balance.badges.length, progress.balance.weighed);
+    case 'stars': return Math.max(progress.stars.badges.length, progress.stars.charted);
+    case 'mosaic': return Math.max(progress.mosaic.badges.length, progress.mosaic.tiled);
     case 'quests': return questsCompleted;
   }
 }

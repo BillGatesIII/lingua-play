@@ -369,6 +369,126 @@ function buildGearMesh(id: GearId): THREE.Group {
       g.add(tail);
       break;
     }
+    case 'coral-headphones': {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 16, Math.PI), main);
+      band.position.y = -0.04;
+      g.add(band);
+      for (const side of [-1, 1]) {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12), accent);
+        cup.rotation.z = Math.PI / 2;
+        cup.position.set(side * 0.52, -0.1, 0);
+        g.add(cup);
+      }
+      break;
+    }
+    case 'maraca-wand': {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.48, 8), toonMat(0x9a6539));
+      handle.position.y = 0.14;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), main);
+      bulb.scale.set(0.95, 1.25, 0.95);
+      bulb.position.y = 0.52;
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 12), accent);
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.y = 0.52;
+      g.add(handle, bulb, stripe);
+      break;
+    }
+    case 'shell-cape':
+    case 'cosmos-cape': {
+      const cape = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.08, 8, 1, true, Math.PI * 0.65, Math.PI * 0.7), main);
+      cape.position.set(0, -0.22, -0.02);
+      cape.rotation.y = Math.PI;
+      cape.material.side = THREE.DoubleSide;
+      const clasp = new THREE.Mesh(
+        id === 'cosmos-cape' ? new THREE.OctahedronGeometry(0.12) : new THREE.SphereGeometry(0.11, 8, 8),
+        accent,
+      );
+      clasp.position.set(0, 0.28, -0.06);
+      g.add(cape, clasp);
+      break;
+    }
+    case 'builder-helmet': {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.54, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), main);
+      dome.position.y = -0.02;
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.6, 0.07, 14), main);
+      brim.position.y = -0.02;
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.62), accent);
+      crest.position.y = 0.36;
+      g.add(dome, brim, crest);
+      break;
+    }
+    case 'golden-wrench': {
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 0.06), main);
+      shaft.position.y = 0.28;
+      const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 12, Math.PI * 1.4), main);
+      jaw.position.y = 0.66;
+      jaw.rotation.z = Math.PI * 0.8;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.24, 8), accent);
+      grip.position.y = 0.08;
+      g.add(shaft, jaw, grip);
+      break;
+    }
+    case 'gear-pack': {
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.26), main);
+      pack.position.set(0, 0, -0.1);
+      const gear = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 6, 12), accent);
+      gear.position.set(0, 0.04, -0.26);
+      g.add(pack, gear);
+      break;
+    }
+    case 'astro-visor': {
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.04, 6, 16), main);
+      strap.rotation.x = Math.PI / 2;
+      strap.position.y = 0.86;
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.2, 0.16),
+        toonMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.35 }),
+      );
+      visor.position.set(0, 0.86, 0.44);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), accent);
+      star.position.set(0.32, 0.94, 0.44);
+      g.add(strap, visor, star);
+      break;
+    }
+    case 'star-wand': {
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.82, 8), accent);
+      stick.position.y = 0.32;
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.2),
+        toonMat(0xffd23f, { emissive: 0xffd23f, emissiveIntensity: 0.55 }),
+      );
+      star.position.y = 0.78;
+      g.add(stick, star);
+      break;
+    }
+    case 'mosaic-visor': {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.18, 12), main);
+      band.position.y = 0.04;
+      const bill = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.36), accent);
+      bill.position.set(0, 0.0, 0.38);
+      g.add(band, bill);
+      break;
+    }
+    case 'tile-trowel': {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.32, 8), toonMat(0x9a6539));
+      handle.position.y = 0.12;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 4), main);
+      blade.scale.set(1, 1, 0.25);
+      blade.position.y = 0.46;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), accent);
+      gem.position.set(0, 0.42, 0.08);
+      g.add(handle, blade, gem);
+      break;
+    }
+    case 'turtle-shell-pack': {
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), main);
+      shell.rotation.x = -Math.PI / 2;
+      shell.position.set(0, 0.04, 0.02);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 6, 14), accent);
+      rim.position.set(0, 0.04, -0.02);
+      g.add(shell, rim);
+      break;
+    }
   }
 
   g.traverse((obj) => {

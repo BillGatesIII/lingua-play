@@ -277,7 +277,7 @@ export class LivingIsland {
     }
 
     // 5. Distant bobbing sailboats
-    const boatSpots: [number, number][] = [[-32, 58], [34, 56], [62, -18]];
+    const boatSpots: [number, number][] = [[-40, 68], [42, 66], [76, -20]];
     boatSpots.forEach(([bx, bz], idx) => {
       const boat = new THREE.Group();
       const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 3.2), toonMat(0xc98e4c));
