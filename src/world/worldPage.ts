@@ -17,12 +17,16 @@ import { JumpPlaySystem } from './entities/jumpPlay';
 import { LivingIsland } from './entities/livingIsland';
 import { ParrotBuddy } from './entities/parrotBuddy';
 import { TreehouseBase } from './entities/treehouse';
+import { BalanceStation3D } from './games/balance3d';
 import { ColorsStation3D } from './games/colors3d';
 import { CompassStation3D } from './games/compass3d';
 import { DetectiveStation3D } from './games/detective3d';
 import { GardenStation3D } from './games/garden3d';
 import { MarketStation3D } from './games/market3d';
+import { MelodyStation3D } from './games/melody3d';
+import { MosaicStation3D } from './games/mosaic3d';
 import { RecipeStation3D } from './games/recipe3d';
+import { StarsStation3D } from './games/stars3d';
 import type { WorldGameStation } from './games/stationBase';
 import { TrainStation3D } from './games/station3d';
 import { WordsStation3D } from './games/words3d';
@@ -89,7 +93,7 @@ export const worldPage: Page = (ctx) => {
   const jumpPlay = new JumpPlaySystem(collisions);
   scene.add(jumpPlay.group);
 
-  // All 8 Full 3D Game Stations placed permanently across the island
+  // All 12 Full 3D Game Stations placed permanently across the expanded island
   const stations: WorldGameStation[] = [
     new MarketStation3D(collisions),
     new CompassStation3D(collisions),
@@ -99,6 +103,10 @@ export const worldPage: Page = (ctx) => {
     new DetectiveStation3D(collisions),
     new WordsStation3D(collisions),
     new GardenStation3D(collisions),
+    new MelodyStation3D(collisions),
+    new BalanceStation3D(collisions),
+    new StarsStation3D(collisions),
+    new MosaicStation3D(collisions),
   ];
   for (const st of stations) scene.add(st.group);
 
@@ -415,9 +423,13 @@ export const worldPage: Page = (ctx) => {
     } else {
       const pad = LANDMARK_PADS[id];
       const tx = pad.x;
-      const tz = id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden'
-        ? pad.z + 5.2
-        : pad.z;
+      const tz = id === 'melody'
+        ? pad.z + 6.4
+        : id === 'mosaic'
+          ? pad.z + 6.8
+          : id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden' || id === 'balance' || id === 'stars'
+            ? pad.z + 5.2
+            : pad.z;
       playerPos.set(tx, getTerrainHeight(tx, tz), tz);
     }
     walkTarget = null;
@@ -437,7 +449,8 @@ export const worldPage: Page = (ctx) => {
       onWalkTo: (id) => {
         closeModal();
         const pad = LANDMARK_PADS[id];
-        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + 4), pad.z + 4);
+        const dz = id === 'melody' ? 6.4 : id === 'mosaic' ? 6.8 : 4;
+        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + dz), pad.z + dz);
         afterSlideInteract = null;
         afterSlideWalkTarget = null;
         if (treehouseState === 'deck') {
@@ -1008,7 +1021,7 @@ export const worldPage: Page = (ctx) => {
     living.update(dt, elapsed, playerPos, reducedMotion);
     parrot.update(dt, reducedMotion ? 0 : elapsed, playerPos, playerYaw, moving);
     questDirector.update(dt, reducedMotion ? 0 : elapsed);
-    for (const st of stations) st.update(dt, elapsed);
+    for (const st of stations) st.update(dt, elapsed, reducedMotion);
     camCtrl.update(dt, playerPos, reducedMotion);
   });
 

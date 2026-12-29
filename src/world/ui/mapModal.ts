@@ -21,6 +21,10 @@ export const MAP_DESTINATIONS: readonly MapDestination[] = [
   { id: 'detective', emoji: '🔎', label: 'Plaza de Pistas', sub: 'Lógica y misterios' },
   { id: 'words', emoji: '🔤', label: 'Torre del Búho', sub: 'Letras y palabras' },
   { id: 'garden', emoji: '🌷', label: 'Jardín de Maya', sub: 'Patrones y series' },
+  { id: 'melody', emoji: '🐚', label: 'Arrecife Musical', sub: 'Música y espejo' },
+  { id: 'balance', emoji: '⚖️', label: 'Taller de Balanzas', sub: 'Álgebra y pesos' },
+  { id: 'stars', emoji: '🔭', label: 'Observatorio Estelar', sub: 'Geometría y simetría' },
+  { id: 'mosaic', emoji: '🧩', label: 'Patio de Mosaicos', sub: 'Formas y cerámica' },
 ];
 
 export interface MapModalOptions {
@@ -33,16 +37,23 @@ export interface MapModalOptions {
 }
 
 export function createMapModal(opts: MapModalOptions): HTMLElement {
-  const toPct = (coord: number) => 50 + (coord / (ISLAND_RADIUS * 0.92)) * 42;
+  const toPct = (coord: number) => 50 + (coord / (ISLAND_RADIUS * 0.85)) * 43;
 
   const PIN_OFFSETS: Partial<Record<LandmarkId, [number, number]>> = {
-    plaza: [0, 3],
-    treehouse: [-4, -2],
-    station: [3, -3],
-    detective: [-4, -2],
-    market: [-2, 3],
-    words: [3, 0],
-    compass: [0, 2],
+    plaza: [2, 3],
+    treehouse: [-5, -3],
+    station: [2, -5],
+    detective: [-6, -4],
+    recipe: [-3, -4],
+    market: [-2, 1],
+    colors: [-1, -2],
+    words: [2, -1],
+    garden: [-2, 4],
+    compass: [0, 5],
+    melody: [-2, 8],
+    balance: [5, -6],
+    stars: [-5, 1],
+    mosaic: [5, 5],
   };
 
   const pins = MAP_DESTINATIONS.map((d) => {

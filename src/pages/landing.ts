@@ -133,6 +133,58 @@ const GAMES: readonly GameEntry[] = [
     tone: 'leaf',
     btnVariant: 'primary',
   },
+  {
+    route: '#/melody',
+    title: 'Melody Reef',
+    art: [
+      { emoji: '🐚', motion: 'island-sway' },
+      { emoji: '🐙', motion: 'bee-buzz' },
+      { emoji: '🎵', motion: 'letters-pop' },
+    ],
+    tag: 'Música · Memoria y espejo',
+    desc: 'Escucha las caracolas cantarinas y repite sus melodías… ¡incluso al revés!',
+    tone: 'sea',
+    btnVariant: 'primary',
+  },
+  {
+    route: '#/balance',
+    title: 'Balance Workshop',
+    art: [
+      { emoji: '⚖️', motion: 'palette-tilt' },
+      { emoji: '🦫', motion: 'fox-peek' },
+      { emoji: '⚙️', motion: 'sunflower-turn' },
+    ],
+    tag: 'Álgebra · Pesos',
+    desc: 'Equilibra la balanza del taller con pesas de latón y resuelve cargas misteriosas.',
+    tone: 'sun',
+    btnVariant: 'secondary',
+  },
+  {
+    route: '#/stars',
+    title: 'Star Observatory',
+    art: [
+      { emoji: '🔭', motion: 'magnifier-scan' },
+      { emoji: '⭐', motion: 'letters-pop' },
+      { emoji: '🌌', motion: 'moon-rock' },
+    ],
+    tag: 'Geometría · Simetría',
+    desc: 'Refleja estrellas y completa constelaciones brillantes en el observatorio.',
+    tone: 'berry',
+    btnVariant: 'primary',
+  },
+  {
+    route: '#/mosaic',
+    title: 'Mosaic Patio',
+    art: [
+      { emoji: '🧩', motion: 'cheese-wiggle' },
+      { emoji: '🐢', motion: 'chameleon-step' },
+      { emoji: '🏛️', motion: 'books-settle' },
+    ],
+    tag: 'Espacio · Mosaicos',
+    desc: 'Gira y encaja baldosas de cerámica para crear patios y figuras sin huecos.',
+    tone: 'peach',
+    btnVariant: 'secondary',
+  },
 ];
 
 interface ShelfConfig {
@@ -154,6 +206,10 @@ const SHELVES: readonly ShelfConfig[] = [
   { kind: 'detective', title: 'Casos resueltos', icon: '🔎', tone: 'lemon', route: '#/detective', sfx: 'surprise', items: (p) => p.detective.badges },
   { kind: 'words', title: 'Palabras mágicas', icon: '🔤', tone: 'sea', route: '#/words', sfx: 'pop', items: (p) => p.words.badges },
   { kind: 'garden', title: 'Flores del jardín', icon: '🌷', tone: 'leaf', route: '#/garden', sfx: 'surprise', items: (p) => p.garden.flowers },
+  { kind: 'melody', title: 'Notas del arrecife', icon: '🐚', tone: 'sea', route: '#/melody', sfx: 'surprise', items: (p) => p.melody.badges },
+  { kind: 'balance', title: 'Insignias del taller', icon: '⚖️', tone: 'sun', route: '#/balance', sfx: 'coin', items: (p) => p.balance.badges },
+  { kind: 'stars', title: 'Estrellas del cielo', icon: '🔭', tone: 'berry', route: '#/stars', sfx: 'surprise', items: (p) => p.stars.badges },
+  { kind: 'mosaic', title: 'Mosaicos del patio', icon: '🧩', tone: 'peach', route: '#/mosaic', sfx: 'pop', items: (p) => p.mosaic.badges },
 ];
 
 export const landingPage: Page = (ctx) => {

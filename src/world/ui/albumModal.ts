@@ -16,6 +16,10 @@ const SHELVES: readonly { kind: RewardShelf; title: string; icon: string; items:
   { kind: 'detective', title: 'Detective', icon: '🔎', items: (p) => p.detective.badges },
   { kind: 'words', title: 'Palabras', icon: '🔤', items: (p) => p.words.badges },
   { kind: 'garden', title: 'Jardín', icon: '🌷', items: (p) => p.garden.flowers },
+  { kind: 'melody', title: 'Arrecife', icon: '🐚', items: (p) => p.melody.badges },
+  { kind: 'balance', title: 'Balanzas', icon: '⚖️', items: (p) => p.balance.badges },
+  { kind: 'stars', title: 'Estrellas', icon: '🔭', items: (p) => p.stars.badges },
+  { kind: 'mosaic', title: 'Mosaicos', icon: '🧩', items: (p) => p.mosaic.badges },
 ];
 
 export interface AlbumModalOptions {

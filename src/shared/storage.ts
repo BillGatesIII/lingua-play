@@ -15,6 +15,10 @@ export interface Progress {
   detective: { solved: number; badges: string[] };
   words: { solved: number; badges: string[] };
   garden: { planted: number; flowers: string[] };
+  melody: { played: number; badges: string[] };
+  balance: { weighed: number; badges: string[] };
+  stars: { charted: number; badges: string[] };
+  mosaic: { tiled: number; badges: string[] };
 }
 
 export const STORAGE_KEY = 'linguaplay.v1';
@@ -31,6 +35,10 @@ export const defaultProgress = (): Progress => ({
   detective: { solved: 0, badges: [] },
   words: { solved: 0, badges: [] },
   garden: { planted: 0, flowers: [] },
+  melody: { played: 0, badges: [] },
+  balance: { weighed: 0, badges: [] },
+  stars: { charted: 0, badges: [] },
+  mosaic: { tiled: 0, badges: [] },
 });
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -57,6 +65,10 @@ export function sanitize(raw: unknown): Progress {
   d.detective = { solved: num(r.detective?.solved), badges: strs(r.detective?.badges) };
   d.words = { solved: num(r.words?.solved), badges: strs(r.words?.badges) };
   d.garden = { planted: num(r.garden?.planted), flowers: strs(r.garden?.flowers) };
+  d.melody = { played: num(r.melody?.played), badges: strs(r.melody?.badges) };
+  d.balance = { weighed: num(r.balance?.weighed), badges: strs(r.balance?.badges) };
+  d.stars = { charted: num(r.stars?.charted), badges: strs(r.stars?.badges) };
+  d.mosaic = { tiled: num(r.mosaic?.tiled), badges: strs(r.mosaic?.badges) };
   return d;
 }
 

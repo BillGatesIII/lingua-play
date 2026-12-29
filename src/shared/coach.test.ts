@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { generateBalance } from '../games/balance/logic';
 import { colorsPage } from '../games/colors/colors';
 import { COLORS, type ColorId } from '../games/colors/logic';
 import { JUNK, TEMPERATURE_TEXT, temperatureTrend } from '../games/compass/logic';
 import { ANIMALS, type Suspect } from '../games/detective/logic';
 import { generatePattern, type PatternPuzzle } from '../games/garden/logic';
 import { PRODUCTS, type Order } from '../games/market/logic';
+import { generateMelody } from '../games/melody/logic';
+import { generateMosaic } from '../games/mosaic/logic';
 import { DISHES, INGREDIENTS, LIQUIDS, PANTRY_SIZE, VERBS, type Recipe } from '../games/recipe/logic';
+import { generateStarPuzzle } from '../games/stars/logic';
 import { DESTINATIONS, checkClock, type TrainChallenge } from '../games/station/logic';
 import { WORDS, type WordPuzzle } from '../games/words/logic';
 import {
-  diagnoseBasketMistake, diagnoseChangeMistake, diagnoseClockMistake, diagnoseColorMistake,
-  diagnoseDetectiveMistake, diagnoseDigMistake, diagnosePatternMistake, diagnoseRecipeMistake,
+  diagnoseBalanceMistake, diagnoseBasketMistake, diagnoseChangeMistake, diagnoseClockMistake,
+  diagnoseColorMistake, diagnoseDetectiveMistake, diagnoseDigMistake, diagnoseMelodyMistake,
+  diagnoseMosaicMistake, diagnosePatternMistake, diagnoseRecipeMistake, diagnoseStarsMistake,
   diagnoseWordMistake, scaffoldVocab,
 } from './coach';
 import { mulberry32 } from './rng';
@@ -488,5 +493,51 @@ describe('Parrot Coach (context-aware diagnostics & vocab scaffolding)', () => {
       instruction: { es: '', en: '' },
     };
     expect(diagnosePatternMistake(brokenAltPuzzle, 12).hint).toContain('jump from pot to pot');
+  });
+
+  it('diagnoses Melody Reef, Balance Workshop, Star Observatory, and Mosaic Patio mistakes accurately', () => {
+    const rng = mulberry32(77);
+
+    // Melody Reef: echo & mirror (and sol shell uses Hibiscus, never colliding with Coral the octopus)
+    const echoMelody = generateMelody(rng, 0);
+    const mirrorMelody = generateMelody(rng, 4);
+    expect(diagnoseMelodyMistake(echoMelody, 0, 'do').hint).toContain('Do');
+    expect(diagnoseMelodyMistake(echoMelody, 2, 'mi').hint).toContain('note 3');
+    const mirrorHint = diagnoseMelodyMistake(mirrorMelody, 0, 'sol');
+    expect(mirrorHint.first).toContain('backwards');
+    expect(mirrorHint.hint).toContain('Sol');
+    expect(mirrorHint.hint).toContain('hibiscus');
+    expect(mirrorHint.hint).not.toContain('(coral)');
+
+    // Balance Workshop: balanced, close light/heavy, far light/heavy
+    const bal = generateBalance(rng, 1);
+    const target = bal.leftTotal - bal.rightFixedTotal;
+    expect(diagnoseBalanceMistake(bal, [target])).toBeNull();
+    expect(diagnoseBalanceMistake(bal, [target - 1])?.first).toContain('one kilogram too light');
+    expect(diagnoseBalanceMistake(bal, [target + 2])?.first).toContain('two kilograms too heavy');
+    expect(diagnoseBalanceMistake(bal, [0])?.hint).toContain('too light');
+    expect(diagnoseBalanceMistake(bal, [target + 10])?.hint).toContain('too heavy');
+
+    // Star Observatory: Stage 0 non-axis, vertical mirror, horizontal mirror
+    const s0 = generateStarPuzzle(rng, 0);
+    expect(s0.axis).toBeUndefined();
+    expect(diagnoseStarsMistake(s0, s0.targetStars)).toBeNull();
+    const wrongS0 = [{ x: 4, y: 4 }];
+    const s0Advice = diagnoseStarsMistake(s0, wrongS0)!;
+    expect(s0Advice.first).toContain('corners');
+    expect(s0Advice.hint.toLowerCase()).not.toContain('mirror');
+
+    const s1 = generateStarPuzzle(rng, 1); // vertical mirror
+    expect(s1.axis?.kind).toBe('vertical');
+    expect(diagnoseStarsMistake(s1, [s1.targetStars[0], { x: 0, y: 4 }])?.hint).toContain('row');
+
+    const s3 = generateStarPuzzle(rng, 3); // horizontal mirror (3 target stars)
+    expect(s3.axis?.kind).toBe('horizontal');
+    expect(diagnoseStarsMistake(s3, [s3.targetStars[0], s3.targetStars[1], { x: 0, y: 0 }])?.hint).toMatch(/column [A-E]/);
+
+    // Mosaic Patio: last tile vs multiple tiles
+    const mos = generateMosaic(rng, 0);
+    expect(diagnoseMosaicMistake(mos, 1).hint).toContain('Just one tile left');
+    expect(diagnoseMosaicMistake(mos, 3).hint).toContain('Rotate (or press R)');
   });
 });

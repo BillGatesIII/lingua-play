@@ -267,7 +267,10 @@ body:has(.app--world) .voice-bubble--floating {
 .world-station-hud button,
 .world-station-hud a,
 .world-station-hud .bubble,
-.world-station-hud .end-card {
+.world-station-hud .end-card,
+.world-station-hud .st-hud__bar,
+.world-station-hud .st-hud__bubble,
+.world-station-hud .st-hud__actions {
   pointer-events: auto;
 }
 .st-hud {

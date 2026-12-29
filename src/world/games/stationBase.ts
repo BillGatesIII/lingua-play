@@ -62,7 +62,7 @@ export interface WorldGameStation {
 
   enter(ctx: StationContext): void;
   exit(): void;
-  update(dt: number, elapsed: number): void;
+  update(dt: number, elapsed: number, reducedMotion?: boolean): void;
   getPointerCursor?(raycaster: THREE.Raycaster): string | null;
   onPointerMove?(raycaster: THREE.Raycaster): string | null;
   onPointerClick?(raycaster: THREE.Raycaster): boolean;

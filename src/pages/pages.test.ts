@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { balancePage } from '../games/balance/balance';
 import { PAINT_ZONES } from '../games/colors/chameleonSvg';
 import { colorsPage } from '../games/colors/colors';
 import { compassPage } from '../games/compass/compass';
 import { detectivePage } from '../games/detective/detective';
 import { gardenPage } from '../games/garden/garden';
 import { marketPage } from '../games/market/market';
+import { melodyPage } from '../games/melody/melody';
+import { mosaicPage } from '../games/mosaic/mosaic';
 import { recipePage } from '../games/recipe/recipe';
+import { starsPage } from '../games/stars/stars';
 import { stationPage } from '../games/station/station';
 import { wordsPage } from '../games/words/words';
 import { completeGameRound, loadBreakState, resetBreakState, startPlayBreak } from '../shared/playBreak';
@@ -38,6 +42,10 @@ describe('pages smoke & Spanish UI rendering', () => {
     ['detective', detectivePage],
     ['words', wordsPage],
     ['garden', gardenPage],
+    ['melody', melodyPage],
+    ['balance', balancePage],
+    ['stars', starsPage],
+    ['mosaic', mosaicPage],
   ];
 
   it.each(pages)('renders %s in Spanish and cleans up cleanly', (_name, page) => {
@@ -165,7 +173,7 @@ describe('pages smoke & Spanish UI rendering', () => {
   it('shows no standalone Escuchar en inglés button and triggers English voice on bubble hover', () => {
     vi.useFakeTimers();
     try {
-      for (const page of [marketPage, compassPage, colorsPage, recipePage, stationPage, detectivePage, wordsPage, gardenPage]) {
+      for (const page of [marketPage, compassPage, colorsPage, recipePage, stationPage, detectivePage, wordsPage, gardenPage, melodyPage, balancePage, starsPage, mosaicPage]) {
         const root = document.createElement('main');
         document.body.append(root);
         const cleanup = page({ root, refresh: () => {} });
@@ -539,7 +547,7 @@ describe('pages smoke & Spanish UI rendering', () => {
       const cleanup = landingPage({ root, refresh: () => {} });
 
       const icons = root.querySelectorAll<HTMLElement>('[data-motion]');
-      expect(icons.length).toBe(28);
+      expect(icons.length).toBe(40);
       expect(root.querySelectorAll('.is-alive').length).toBe(0);
 
       vi.advanceTimersByTime(800);
@@ -871,6 +879,100 @@ describe('pages smoke & Spanish UI rendering', () => {
       expect(compRoot.querySelector('[role="region"]')?.getAttribute('aria-label')).not.toBe(beforeLabel);
     } finally {
       if (typeof cleanup === 'function') cleanup();
+    }
+  });
+
+  it('supports rotation (R without hijacking Ctrl+R) and blueprint-cell placement in Mosaic Patio', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    const cleanup = mosaicPage({ root, refresh: () => {} });
+    try {
+      const ctrlR = new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true });
+      document.dispatchEvent(ctrlR);
+      expect(ctrlR.defaultPrevented).toBe(false);
+
+      const selectedBefore = root.querySelector<HTMLButtonElement>('.mosaic-piece-btn--selected')!;
+      expect(selectedBefore.getAttribute('aria-label')).toContain('0 grados');
+
+      const plainR = new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true });
+      document.dispatchEvent(plainR);
+      expect(plainR.defaultPrevented).toBe(true);
+      expect(root.querySelector<HTMLButtonElement>('.mosaic-piece-btn--selected')?.getAttribute('aria-label')).toContain('90 grados');
+
+      // Rotate back to 0° (3 more presses) and place on a valid blueprint cell
+      for (let i = 0; i < 3; i++) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+      }
+      const openCells = Array.from(root.querySelectorAll<HTMLButtonElement>('.mosaic-cell--open'));
+      expect(openCells.length).toBeGreaterThanOrEqual(6);
+      let placed = false;
+      for (const btn of openCells) {
+        btn.click();
+        if (root.querySelectorAll('.mosaic-cell--filled').length > 0) {
+          placed = true;
+          break;
+        }
+      }
+      expect(placed).toBe(true);
+    } finally {
+      if (typeof cleanup === 'function') cleanup();
+    }
+  });
+
+  it('adds and removes weights and enforces the 10-weight limit notice in Balance Workshop', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    const cleanup = balancePage({ root, refresh: () => {} });
+    try {
+      const add1 = () => root.querySelector<HTMLButtonElement>('[data-focus="w-1"]')!;
+      for (let i = 0; i < 10; i++) add1().click();
+      expect(add1().disabled).toBe(true);
+      expect(root.querySelectorAll('.coin-chip')).toHaveLength(10);
+      expect(root.querySelector('[data-live="message"]')?.textContent).toContain('10 pesas');
+
+      root.querySelector<HTMLButtonElement>('.coin-chip')!.click();
+      expect(root.querySelectorAll('.coin-chip')).toHaveLength(9);
+      expect(add1().disabled).toBe(false);
+    } finally {
+      if (typeof cleanup === 'function') cleanup();
+    }
+  });
+
+  it('toggles open stars, keeps fixed stars non-pressed, and gives non-mirror Stage 0 feedback in Star Observatory', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    const cleanup = starsPage({ root, refresh: () => {} });
+    try {
+      const fixedBtn = root.querySelector<HTMLButtonElement>('.star-node--fixed')!;
+      expect(fixedBtn.disabled).toBe(true);
+      expect(fixedBtn.getAttribute('aria-pressed')).toBeNull();
+
+      // Click an open star and check
+      const openBtn = root.querySelector<HTMLButtonElement>('.star-node:not(.star-node--fixed)')!;
+      openBtn.click();
+      expect(root.querySelectorAll('.star-node--picked')).toHaveLength(1);
+      root.querySelector<HTMLButtonElement>('[data-focus="check-stars"]')!.click();
+      const msg = root.querySelector('[data-live="message"]')?.textContent ?? '';
+      expect(msg.toLowerCase()).not.toContain('espejo');
+    } finally {
+      if (typeof cleanup === 'function') cleanup();
+    }
+  });
+
+  it('cleans up Melody Reef demo playback timers cleanly on unmount', () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement('main');
+      document.body.append(root);
+      const cleanup = melodyPage({ root, refresh: () => {} });
+      expect(root.querySelectorAll('.melody-key')).toHaveLength(5);
+      if (typeof cleanup === 'function') cleanup();
+      root.replaceChildren();
+      // Advancing timers after unmount must not throw or re-render into detached root
+      vi.advanceTimersByTime(5000);
+      expect(root.childNodes.length).toBe(0);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

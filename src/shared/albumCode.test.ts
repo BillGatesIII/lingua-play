@@ -78,7 +78,7 @@ describe('albumCode', () => {
     };
     expect(findChecksumMatch('0')).toEqual({ ok: false, error: 'format' });
     expect(findChecksumMatch('01')).toEqual({ ok: false, error: 'format' });
-    expect(findChecksumMatch('Z'.repeat(28))).toEqual({ ok: false, error: 'format' });
+    expect(findChecksumMatch('Z'.repeat(36))).toEqual({ ok: false, error: 'format' });
 
     const p = defaultProgress();
     p.market.stickers = ['🍎', '🍞'];
@@ -98,6 +98,10 @@ describe('albumCode', () => {
     p.detective.badges = Object.keys(SHELF_EMOJI_ENGLISH.detective);
     p.words.badges = Object.keys(SHELF_EMOJI_ENGLISH.words);
     p.garden.flowers = Object.keys(SHELF_EMOJI_ENGLISH.garden);
+    p.melody.badges = Object.keys(SHELF_EMOJI_ENGLISH.melody);
+    p.balance.badges = Object.keys(SHELF_EMOJI_ENGLISH.balance);
+    p.stars.badges = Object.keys(SHELF_EMOJI_ENGLISH.stars);
+    p.mosaic.badges = Object.keys(SHELF_EMOJI_ENGLISH.mosaic);
 
     const expectedTotal = (Object.keys(SHELF_EMOJI_ENGLISH) as RewardShelf[])
       .reduce((sum, shelf) => sum + Object.keys(SHELF_EMOJI_ENGLISH[shelf]).length, 0);
@@ -108,6 +112,8 @@ describe('albumCode', () => {
     if (!decoded.ok) return;
     expect(decoded.count).toBe(expectedTotal);
     expect(decoded.stickers.words).toEqual(p.words.badges);
+    expect(decoded.stickers.melody).toEqual(p.melody.badges);
+    expect(decoded.stickers.mosaic).toEqual(p.mosaic.badges);
   });
 
   it('merges decoded stickers into current progress without overwriting existing ones or sound setting', () => {
@@ -253,6 +259,18 @@ describe('albumCode', () => {
       'explorer-hat',
       'star-backpack',
       'firefly-lantern',
+      'coral-headphones',
+      'maraca-wand',
+      'shell-cape',
+      'builder-helmet',
+      'golden-wrench',
+      'gear-pack',
+      'astro-visor',
+      'star-wand',
+      'cosmos-cape',
+      'mosaic-visor',
+      'tile-trowel',
+      'turtle-shell-pack',
     ]);
   });
 
@@ -319,7 +337,7 @@ describe('albumCode', () => {
     expect(after.unlockedGear).toContain('chef-hat');
   });
 
-  it('decodes a hardcoded golden LP2- code snapshot', () => {
+  it('decodes a hardcoded legacy v0.2 golden LP2- code snapshot and round-trips expanded catalog', () => {
     const p = defaultProgress();
     p.market.stickers = ['🍎'];
     const prof = defaultProfile();
@@ -332,17 +350,34 @@ describe('albumCode', () => {
     prof.unlockedGear = ['market-apron', 'explorer-hat'];
     prof.equipped = { hat: 'explorer-hat', back: null, hand: null, accessory: 'market-apron' };
 
-    const golden = 'LP2-2000-0000-0000-0000-0000-0000-0001-1000-020R-400C-T516-498M-VBA';
-    expect(encodeWorldCode(p, prof)).toBe(golden);
-    const decoded = decodeWorldCode(golden);
-    expect(decoded.ok).toBe(true);
-    if (!decoded.ok || decoded.version !== 2) return;
-    expect(decoded.stickers.market).toEqual(['🍎']);
-    expect(decoded.avatar.hairStyle).toBe('bob');
-    expect(decoded.avatar.glasses).toBe(true);
-    expect(decoded.mood).toBe('afternoon');
-    expect(decoded.questsCompleted).toBe(3);
-    expect(decoded.unlockedGear).toEqual(['market-apron', 'explorer-hat']);
-    expect(decoded.equipped).toEqual(prof.equipped);
+    // Legacy v0.2 golden code (27 gear, 138 stickers) must still decode identically!
+    const legacyGolden = 'LP2-2000-0000-0000-0000-0000-0000-0001-1000-020R-400C-T516-498M-VBA';
+    const decodedLegacy = decodeWorldCode(legacyGolden);
+    expect(decodedLegacy.ok).toBe(true);
+    if (!decodedLegacy.ok || decodedLegacy.version !== 2) return;
+    expect(decodedLegacy.stickers.market).toEqual(['🍎']);
+    expect(decodedLegacy.avatar.hairStyle).toBe('bob');
+    expect(decodedLegacy.avatar.glasses).toBe(true);
+    expect(decodedLegacy.mood).toBe('afternoon');
+    expect(decodedLegacy.questsCompleted).toBe(3);
+    expect(decodedLegacy.unlockedGear).toEqual(['market-apron', 'explorer-hat']);
+    expect(decodedLegacy.equipped).toEqual(prof.equipped);
+
+    // Current expanded catalog also round-trips cleanly across all 4 new shelves
+    p.melody.badges = ['🎵'];
+    p.balance.badges = ['⚖️'];
+    p.stars.badges = ['🔭'];
+    p.mosaic.badges = ['🧩'];
+    prof.unlockedGear = ['market-apron', 'explorer-hat', 'coral-headphones', 'turtle-shell-pack'];
+    prof.equipped = { hat: 'coral-headphones', back: 'turtle-shell-pack', hand: null, accessory: 'market-apron' };
+    const freshCode = encodeWorldCode(p, prof);
+    const decodedFresh = decodeWorldCode(freshCode);
+    expect(decodedFresh.ok).toBe(true);
+    if (!decodedFresh.ok || decodedFresh.version !== 2) return;
+    expect(decodedFresh.stickers.melody).toEqual(['🎵']);
+    expect(decodedFresh.stickers.balance).toEqual(['⚖️']);
+    expect(decodedFresh.stickers.stars).toEqual(['🔭']);
+    expect(decodedFresh.stickers.mosaic).toEqual(['🧩']);
+    expect(decodedFresh.equipped).toEqual(prof.equipped);
   });
 });
