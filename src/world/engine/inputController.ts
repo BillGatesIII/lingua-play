@@ -143,15 +143,12 @@ export class InputController {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
-    this.downX = e.clientX;
-    this.downY = e.clientY;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
-    this.movedDist = 0;
-
     if (e.button === 2) {
+      if (this.rightDragging) return;
       this.rightDragging = true;
       this.rightPointerId = e.pointerId;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
       return;
     }
 
@@ -161,7 +158,13 @@ export class InputController {
       !this.callbacks.isStationActive() &&
       !this.callbacks.isModalOpen()
     ) {
+      if (this.modOrbitDragging || this.activePointerId !== null) return;
       e.preventDefault();
+      this.downX = e.clientX;
+      this.downY = e.clientY;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      this.movedDist = 0;
       this.modOrbitDragging = true;
       this.modOrbitPointerId = e.pointerId;
       this.modOrbitDragged = false;
@@ -171,11 +174,17 @@ export class InputController {
       return;
     }
 
-    if (this.activePointerId !== null) {
+    if (this.activePointerId !== null || this.modOrbitDragging || this.rightDragging) {
       return;
     }
 
+    this.downX = e.clientX;
+    this.downY = e.clientY;
+    this.lastX = e.clientX;
+    this.lastY = e.clientY;
+    this.movedDist = 0;
     this.activePointerId = e.pointerId;
+
     if (this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
       this.updateRay(e.clientX, e.clientY);
       if (this.callbacks.onStationPointerDrag(this.raycaster, 'start')) {
@@ -187,6 +196,7 @@ export class InputController {
 
   private onPointerMove = (e: PointerEvent): void => {
     if (this.rightDragging) {
+      if (this.rightPointerId !== null && e.pointerId !== this.rightPointerId) return;
       const dx = e.clientX - this.lastX;
       this.lastX = e.clientX;
       if (!this.callbacks.isStationActive()) {
@@ -224,8 +234,11 @@ export class InputController {
       return;
     }
 
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) {
+      return;
+    }
+
     if (this.stationDragging) {
-      if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
       this.updateRay(e.clientX, e.clientY);
       this.callbacks.onStationPointerDrag(this.raycaster, 'move');
       this.canvas.style.cursor = 'grabbing';

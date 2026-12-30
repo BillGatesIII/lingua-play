@@ -773,6 +773,7 @@ export class RecipeStation3D implements WorldGameStation {
       });
       this.index += 1;
       if (this.index >= KITCHEN_RECIPES_PER_ROUND) {
+        this.cancelDrag();
         this.done = true;
         finishStationRound(this.ctx);
       } else {
@@ -926,12 +927,12 @@ export class RecipeStation3D implements WorldGameStation {
   }
 
   onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean {
-    if (!this.active || this.done) return false;
     if (phase === 'cancel') {
       const wasDragging = this.dragPieceIdx !== null;
       this.cancelDrag();
       return wasDragging;
     }
+    if (!this.active || this.done) return false;
     if (phase === 'start') {
       const hit = this.raycastStation(raycaster);
       if (!hit || hit.kind !== 'piece') return false;

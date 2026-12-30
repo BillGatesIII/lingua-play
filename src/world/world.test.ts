@@ -215,5 +215,30 @@ describe('Isla Lingua 3D world', () => {
     expect(phases).toEqual(['start', 'cancel']);
 
     ctrl.dispose();
+
+    // Secondary touch during a non-drag tap must not overwrite primary downX/downY and drop the tap
+    const onStationPointerClick = vi.fn(() => true);
+    const tapCtrl = new InputController(canvas, camera, ground, {
+      onGroundClick: () => {},
+      onInteractableClick: () => {},
+      onHoverChange: () => {},
+      onJump: () => {},
+      onInteractKey: () => {},
+      onToggleMap: () => {},
+      onEscape: () => {},
+      onOrbitDelta: () => {},
+      onZoomDelta: () => {},
+      onStationPointerClick,
+      onStationPointerMove: () => null,
+      onStationPointerDrag: () => false,
+      isStationActive: () => true,
+      isModalOpen: () => false,
+    });
+    canvas.dispatchEvent(ptr('pointerdown', 10, 200, 150));
+    canvas.dispatchEvent(ptr('pointerdown', 11, 20, 20));
+    window.dispatchEvent(ptr('pointermove', 11, 40, 40));
+    window.dispatchEvent(ptr('pointerup', 10, 201, 151));
+    expect(onStationPointerClick).toHaveBeenCalledTimes(1);
+    tapCtrl.dispose();
   });
 });

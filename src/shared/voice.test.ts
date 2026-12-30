@@ -677,10 +677,14 @@ describe('voice & speech bubble', () => {
       expect(doneNext).toHaveBeenCalledTimes(1);
       expect(doneNext).toHaveBeenCalledWith('error');
 
-      // Hung utterance without onend/onerror resolves with 'timeout' and calls synth.cancel()
+      // Hung utterance without onend/onerror resolves with 'timeout' even if cancel() synchronously fires onerror
       const doneTimeout = vi.fn();
       synth.cancel.mockClear();
       speakEnglish('Hung utterance', { mode: 'event', role: 'event', onDone: doneTimeout });
+      const hungUtterance = utterances[utterances.length - 1];
+      synth.cancel.mockImplementationOnce(() => {
+        hungUtterance.onerror?.();
+      });
       vi.advanceTimersByTime(15_000);
       expect(doneTimeout).toHaveBeenCalledTimes(1);
       expect(doneTimeout).toHaveBeenCalledWith('timeout');

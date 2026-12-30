@@ -404,6 +404,7 @@ export class LivingIsland {
     playerPos: THREE.Vector3,
     reducedMotion = false,
     checkPlayerSafety = true,
+    allowTootSfx = true,
   ): void {
     // Move train along curve, politely braking if the player is standing on the rails ahead
     if (this.trainTootCooldown > 0) {
@@ -422,7 +423,7 @@ export class LivingIsland {
 
     if (playerAhead) {
       if (!this.trainWaitingForPlayer && this.trainTootCooldown <= 0) {
-        playSfx('toot');
+        if (allowTootSfx) playSfx('toot');
         this.trainTootCooldown = 3.5;
         this.smokeTimer = 0;
       }

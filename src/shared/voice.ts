@@ -330,6 +330,7 @@ function speakUtterance(
     const maxWaitMs = Math.min(14_000, Math.max(3500, spoken.length * 145));
     safetyTimer = window.setTimeout(() => {
       if (id === currentUtteranceId) {
+        currentUtteranceId += 1;
         if (activePriorityUtteranceId === id) activePriorityUtteranceId = null;
         try {
           window.speechSynthesis.cancel();

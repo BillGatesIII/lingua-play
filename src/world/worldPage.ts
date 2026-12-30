@@ -1048,7 +1048,7 @@ export const worldPage: Page = (ctx) => {
     terrain.update(elapsed, reducedMotion);
     fireflies.update(reducedMotion ? 0 : elapsed, profile.mood === 'evening');
     treehouse.update(reducedMotion ? 0 : elapsed);
-    living.update(dt, elapsed, playerPos, reducedMotion, !activeStation && modalOpen === 'none' && treehouseState === 'ground');
+    living.update(dt, elapsed, playerPos, reducedMotion, !activeStation && treehouseState === 'ground', modalOpen === 'none');
     parrot.update(dt, reducedMotion ? 0 : elapsed, playerPos, playerYaw, moving);
     questDirector.update(dt, reducedMotion ? 0 : elapsed);
     for (const st of stations) st.update(dt, elapsed, reducedMotion);
