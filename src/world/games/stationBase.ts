@@ -66,7 +66,7 @@ export interface WorldGameStation {
   getPointerCursor?(raycaster: THREE.Raycaster): string | null;
   onPointerMove?(raycaster: THREE.Raycaster): string | null;
   onPointerClick?(raycaster: THREE.Raycaster): boolean;
-  onPointerDrag?(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean;
+  onPointerDrag?(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean;
   onKeyDown?(e: KeyboardEvent): boolean;
 }
 
@@ -232,6 +232,10 @@ export function renderStationHud(root: HTMLElement, opts: StationHudFrameOptions
     return;
   }
 
+  const prevFocusKey = root.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.focus
+    : undefined;
+
   const bubble = opts.bubble ? CharacterBubble(opts.bubble) : null;
   const bottom = h('div', { class: 'st-hud__bottom' },
     StatusBanner(opts.message ?? null),
@@ -245,4 +249,11 @@ export function renderStationHud(root: HTMLElement, opts: StationHudFrameOptions
       bubble ? h('div', { class: 'st-hud__bubble' }, bubble) : null,
       bottom),
   );
+
+  if (prevFocusKey) {
+    const target = root.querySelector<HTMLElement>(`[data-focus="${CSS.escape ? CSS.escape(prevFocusKey) : prevFocusKey}"]`);
+    if (target && !('disabled' in target && Boolean((target as HTMLButtonElement).disabled))) {
+      target.focus();
+    }
+  }
 }

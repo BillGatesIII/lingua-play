@@ -148,9 +148,14 @@ export function cutBoardPieces(pieces: readonly BoardPortion[]): BoardPortion[] 
 /** Compact label for the pieces sitting on the cutting board, e.g. `3 × ¼ 🍅` or `1 🍌`. */
 export function formatBoardBadgeEs(pieces: readonly BoardPortion[], emoji: string): string {
   if (pieces.length === 0) return emoji;
-  const size = pieces[0];
-  if (pieces.length === 1) return `${quartersBadge(size)} ${emoji}`;
-  return `${pieces.length} × ${quartersBadge(size)} ${emoji}`;
+  const counts = new Map<BoardPortion, number>();
+  for (const size of pieces) {
+    counts.set(size, (counts.get(size) ?? 0) + 1);
+  }
+  const parts = Array.from(counts.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([size, count]) => (count === 1 ? quartersBadge(size) : `${count} × ${quartersBadge(size)}`));
+  return `${parts.join(' + ')} ${emoji}`;
 }
 
 /** Concise Spanish & natural spoken English phrasing for any ingredient quantity (in quarters). */

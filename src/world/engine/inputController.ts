@@ -23,7 +23,7 @@ export interface InputCallbacks {
   /** Return true if active station handled the pointer event. */
   onStationPointerClick(raycaster: THREE.Raycaster): boolean;
   onStationPointerMove(raycaster: THREE.Raycaster): string | null;
-  onStationPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean;
+  onStationPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean;
   onStationPointerCursor?(raycaster: THREE.Raycaster): string | null;
   isStationActive(): boolean;
   isModalOpen(): boolean;
@@ -171,6 +171,10 @@ export class InputController {
       return;
     }
 
+    if (this.activePointerId !== null) {
+      return;
+    }
+
     this.activePointerId = e.pointerId;
     if (this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
       this.updateRay(e.clientX, e.clientY);
@@ -220,17 +224,19 @@ export class InputController {
       return;
     }
 
+    if (this.stationDragging) {
+      if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+      this.updateRay(e.clientX, e.clientY);
+      this.callbacks.onStationPointerDrag(this.raycaster, 'move');
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+
     this.movedDist += Math.hypot(e.clientX - this.lastX, e.clientY - this.lastY) * 0.25;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
 
     this.updateRay(e.clientX, e.clientY);
-
-    if (this.stationDragging) {
-      this.callbacks.onStationPointerDrag(this.raycaster, 'move');
-      this.canvas.style.cursor = 'grabbing';
-      return;
-    }
 
     if (this.callbacks.isStationActive()) {
       const tip = this.callbacks.onStationPointerMove(this.raycaster);
@@ -369,13 +375,26 @@ export class InputController {
     }
   };
 
+  resetStationDrag(): void {
+    const capId = this.activePointerId;
+    this.activePointerId = null;
+    if (this.stationDragging) {
+      this.stationDragging = false;
+      this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
+    }
+    if (capId !== null) this.safeReleasePointerCapture(capId);
+    this.canvas.style.cursor = 'default';
+  }
+
   private onPointerCancel = (e: PointerEvent): void => {
     if (this.activePointerId !== null && e.pointerId === this.activePointerId) {
       this.activePointerId = null;
       if (this.stationDragging) {
         this.stationDragging = false;
-        this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+        this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
       }
+      this.safeReleasePointerCapture(e.pointerId);
+      this.canvas.style.cursor = 'default';
     }
     if (this.rightPointerId !== null && e.pointerId === this.rightPointerId) {
       this.rightDragging = false;
@@ -400,7 +419,7 @@ export class InputController {
     this.canvas.style.cursor = 'default';
     if (this.stationDragging) {
       this.stationDragging = false;
-      this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+      this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
     }
   };
 

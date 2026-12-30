@@ -317,6 +317,14 @@ export class LivingIsland {
     this.trainSpeed = 0.055;
   }
 
+  /** Playful temporary speed burst when the player blows the island whistle in free-roam loop mode. */
+  whistleBoost(): void {
+    if (this.trainMode === 'loop' || this.trainMode === 'parked') {
+      this.trainMode = 'loop';
+      this.trainSpeed = 0.044;
+    }
+  }
+
   resumeLoop(): void {
     this.trainMode = 'loop';
     this.trainSpeed = 0.024;
@@ -341,14 +349,14 @@ export class LivingIsland {
       const c = this.trainBodyCircles[i];
       c.x = this.trainPt.x + this.trainTan.x * offsets[i];
       c.z = this.trainPt.z + this.trainTan.z * offsets[i];
-      c.y = this.trainPt.y;
+      c.y = this.trainPt.y + this.trainTan.y * offsets[i];
     }
   }
 
-  private isPlayerBlockingTrack(playerPos: THREE.Vector3): boolean {
-    const lookAheadDists = [1.4, 2.8, 4.2, 5.6];
+  private isPlayerBlockingTrack(playerPos: THREE.Vector3, dir: 1 | -1 = 1): boolean {
+    const lookAheadDists = dir === 1 ? [1.4, 2.8, 4.2, 5.6] : [-6.6, -7.8, -9.0];
     for (const dist of lookAheadDists) {
-      const sampleT = (this.trainT + dist / this.trainCurveLength) % 1;
+      const sampleT = ((this.trainT + dist / this.trainCurveLength) % 1 + 1) % 1;
       this.trainCurve.getPointAt(sampleT, this.trainSamplePt);
       if (playerPos.y > this.trainSamplePt.y + 2.15) continue;
       const d = Math.hypot(playerPos.x - this.trainSamplePt.x, playerPos.z - this.trainSamplePt.z);
@@ -380,8 +388,9 @@ export class LivingIsland {
           nz = c.z + (dz / dist) * minDist;
         } else {
           // Push sideways off the track if somehow right on top of the center
-          nx = c.x - this.trainTan.z * minDist;
-          nz = c.z + this.trainTan.x * minDist;
+          const tanLen = Math.hypot(this.trainTan.x, this.trainTan.z) || 1;
+          nx = c.x - (this.trainTan.z / tanLen) * minDist;
+          nz = c.z + (this.trainTan.x / tanLen) * minDist;
         }
         collided = true;
       }
@@ -401,9 +410,15 @@ export class LivingIsland {
       this.trainTootCooldown = Math.max(0, this.trainTootCooldown - dt);
     }
 
-    const playerAhead = checkPlayerSafety
-      && (this.trainMode === 'loop' || this.trainMode === 'departing')
-      && this.isPlayerBlockingTrack(playerPos);
+    const dockingDiff = this.trainMode === 'docking'
+      ? (((0.0 - this.trainT + 1.5) % 1) - 0.5)
+      : 0;
+    const travelDir: 1 | -1 = this.trainMode === 'docking' && dockingDiff < 0 ? -1 : 1;
+
+    const playerAhead = !reducedMotion
+      && checkPlayerSafety
+      && (this.trainMode === 'loop' || this.trainMode === 'departing' || this.trainMode === 'docking')
+      && this.isPlayerBlockingTrack(playerPos, travelDir);
 
     if (playerAhead) {
       if (!this.trainWaitingForPlayer && this.trainTootCooldown <= 0) {
@@ -412,7 +427,8 @@ export class LivingIsland {
         this.smokeTimer = 0;
       }
       this.trainWaitingForPlayer = true;
-      this.trainBrakeFactor = Math.max(0, this.trainBrakeFactor - dt * 6.5);
+      const brakeRate = this.trainMode === 'loop' ? 6.5 : 10.0;
+      this.trainBrakeFactor = Math.max(0, this.trainBrakeFactor - dt * brakeRate);
     } else {
       this.trainWaitingForPlayer = false;
       this.trainBrakeFactor = Math.min(1, this.trainBrakeFactor + dt * 2.4);
@@ -423,15 +439,11 @@ export class LivingIsland {
       if (reducedMotion) {
         this.trainT = 0;
         this.trainMode = 'parked';
+      } else if (Math.abs(dockingDiff) < 0.012) {
+        this.trainT = 0;
+        this.trainMode = 'parked';
       } else {
-        const targetT = 0.0;
-        const diff = ((targetT - this.trainT + 1.5) % 1) - 0.5;
-        if (Math.abs(diff) < 0.012) {
-          this.trainT = 0;
-          this.trainMode = 'parked';
-        } else {
-          this.trainT = (this.trainT + Math.sign(diff) * Math.min(Math.abs(diff), 0.06 * dt) + 1) % 1;
-        }
+        this.trainT = (this.trainT + Math.sign(dockingDiff) * Math.min(Math.abs(dockingDiff), 0.06 * this.trainBrakeFactor * dt) + 1) % 1;
       }
     } else if (this.trainMode === 'departing') {
       this.trainT = (this.trainT + this.trainSpeed * this.trainBrakeFactor * trainDt) % 1;
@@ -443,6 +455,9 @@ export class LivingIsland {
       }
     } else if (this.trainMode === 'loop') {
       this.trainT = (this.trainT + this.trainSpeed * this.trainBrakeFactor * trainDt) % 1;
+      if (!playerAhead && this.trainSpeed > 0.024) {
+        this.trainSpeed = Math.max(0.024, this.trainSpeed - 0.008 * dt);
+      }
     }
 
     this.syncTrainTransform();

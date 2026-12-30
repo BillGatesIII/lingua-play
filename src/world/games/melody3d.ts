@@ -273,6 +273,7 @@ export class MelodyStation3D implements WorldGameStation {
     this.banner.visible = true;
     this.demoGen += 1;
     this.clearDemoTimers();
+    stopSpeech();
     this.playingDemo = false;
     this.waitingForSpeech = false;
     this.celebrateTimer = 0;
@@ -299,13 +300,20 @@ export class MelodyStation3D implements WorldGameStation {
     speakEnglish(this.puzzle.instruction.en, {
       mode: 'event',
       role: 'event',
-      onDone: () => {
+      onDone: (reason) => {
         if (!this.active || gen !== this.demoGen) return;
         this.waitingForSpeech = false;
+        if (reason === 'preempted') {
+          // Player tapped Coral's bubble or triggered other speech; unlock controls cleanly instead of locking!
+          this.playingDemo = false;
+          this.renderHud();
+          return;
+        }
+        this.renderHud();
         const waitId = window.setTimeout(() => {
           this.demoTimers.delete(waitId);
           if (!this.active || gen !== this.demoGen) return;
-          this.playDemo(false, false);
+          this.playDemo(false, true);
         }, 280);
         this.demoTimers.add(waitId);
       },
@@ -438,7 +446,8 @@ export class MelodyStation3D implements WorldGameStation {
       actions: [
         Button(this.waitingForSpeech ? '🗣️ Escucha…' : this.playingDemo ? '🎵 Sonando…' : '🔊 Escuchar', {
           variant: 'secondary',
-          disabled: this.playingDemo,
+          disabled: this.playingDemo && !this.waitingForSpeech,
+          focusKey: 'melody-listen',
           onClick: () => this.playDemo(),
         }),
         ...SHELL_NOTES.map((s) => Button(`${s.emoji} ${s.solfege}`, {

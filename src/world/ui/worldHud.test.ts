@@ -287,20 +287,34 @@ describe('createAvatarDrawer', () => {
       onSpin,
       onClose: vi.fn(),
     });
+    expect(shell.getAttribute('role')).toBe('dialog');
+    expect(shell.getAttribute('aria-modal')).toBe('true');
+
     const spinBtns = shell.querySelectorAll<HTMLButtonElement>('.wd-spin-btn');
+    const headSpinBtns = shell.querySelectorAll<HTMLButtonElement>('.wd-head-spin');
     expect(spinBtns.length).toBe(2);
-    for (const btn of spinBtns) {
+    expect(headSpinBtns.length).toBe(2);
+    for (const btn of [...spinBtns, ...headSpinBtns]) {
       expect(btn.querySelector('svg.wd-spin-icon')).not.toBeNull();
       expect(btn.textContent).toBe('');
       expect(btn.getAttribute('draggable')).toBe('false');
       const selEv = new Event('selectstart', { cancelable: true });
       btn.dispatchEvent(selEv);
       expect(selEv.defaultPrevented).toBe(true);
+      const dragEv = new Event('dragstart', { cancelable: true });
+      btn.dispatchEvent(dragEv);
+      expect(dragEv.defaultPrevented).toBe(true);
     }
     spinBtns[0].click();
+    spinBtns[0].click();
     spinBtns[1].click();
+    headSpinBtns[0].click();
+    headSpinBtns[1].click();
     expect(onSpin).toHaveBeenNthCalledWith(1, -0.65);
-    expect(onSpin).toHaveBeenNthCalledWith(2, 0.65);
+    expect(onSpin).toHaveBeenNthCalledWith(2, -0.65);
+    expect(onSpin).toHaveBeenNthCalledWith(3, 0.65);
+    expect(onSpin).toHaveBeenNthCalledWith(4, -0.65);
+    expect(onSpin).toHaveBeenNthCalledWith(5, 0.65);
     shell.dispose();
   });
 });
@@ -319,10 +333,20 @@ describe('createMapModal', () => {
     document.body.append(modal);
 
     expect(modal.textContent).not.toContain('Viajar');
+    expect(modal.querySelector('.wm-row__btns')).toBeNull();
+    expect(modal.querySelector('.wm-hint')?.textContent).toContain('caminar');
+    expect(modal.querySelector('.wm-player')?.getAttribute('aria-label')).toBe('Tú estás aquí');
+
     const rows = modal.querySelectorAll<HTMLButtonElement>('button.wm-row');
     expect(rows.length).toBe(MAP_DESTINATIONS.length);
     const pins = modal.querySelectorAll<HTMLButtonElement>('button.wm-pin');
     expect(pins.length).toBe(MAP_DESTINATIONS.length);
+    for (const btn of [...rows, ...pins]) {
+      expect(btn.getAttribute('aria-label')).toMatch(/^Caminar hasta /);
+    }
+
+    const pinNames = Array.from(modal.querySelectorAll('.wm-pin__name')).map((el) => el.textContent);
+    expect(new Set(pinNames).size).toBe(MAP_DESTINATIONS.length);
 
     rows[2].click();
     pins[4].click();

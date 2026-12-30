@@ -628,7 +628,7 @@ describe('voice & speech bubble', () => {
   });
 
   it('invokes onDone after speech finishes, immediately when muted, and cancels cleanly on stopSpeech', () => {
-    const utterances: { onend: (() => void) | null }[] = [];
+    const utterances: { onend: (() => void) | null; onerror: (() => void) | null }[] = [];
     class MockUtterance {
       text: string;
       lang = '';
@@ -654,9 +654,11 @@ describe('voice & speech bubble', () => {
       speakEnglish('Listen and repeat!', { mode: 'event', role: 'event', onDone: done1 });
       expect(done1).not.toHaveBeenCalled();
       utterances[0].onend?.();
+      utterances[0].onend?.();
       expect(done1).toHaveBeenCalledTimes(1);
+      expect(done1).toHaveBeenCalledWith('end');
 
-      // Cancelled via stopSpeech does not fire stale onDone
+      // Cancelled via stopSpeech suppresses stale onDone
       const done2 = vi.fn();
       speakEnglish('Play it backwards!', { mode: 'event', role: 'event', onDone: done2 });
       stopSpeech();
@@ -664,11 +666,32 @@ describe('voice & speech bubble', () => {
       vi.advanceTimersByTime(15_000);
       expect(done2).not.toHaveBeenCalled();
 
-      // Muted fires onDone immediately
+      // Preemption by new speech notifies the waiting caller with 'preempted' so UI unlocks
+      const donePreempted = vi.fn();
+      const doneNext = vi.fn();
+      speakEnglish('First melody prompt', { mode: 'event', role: 'event', onDone: donePreempted });
+      speakEnglish('Interrupting prompt', { mode: 'click', role: 'explicit', onDone: doneNext });
+      expect(donePreempted).toHaveBeenCalledTimes(1);
+      expect(donePreempted).toHaveBeenCalledWith('preempted');
+      utterances[utterances.length - 1].onerror?.();
+      expect(doneNext).toHaveBeenCalledTimes(1);
+      expect(doneNext).toHaveBeenCalledWith('error');
+
+      // Hung utterance without onend/onerror resolves with 'timeout' and calls synth.cancel()
+      const doneTimeout = vi.fn();
+      synth.cancel.mockClear();
+      speakEnglish('Hung utterance', { mode: 'event', role: 'event', onDone: doneTimeout });
+      vi.advanceTimersByTime(15_000);
+      expect(doneTimeout).toHaveBeenCalledTimes(1);
+      expect(doneTimeout).toHaveBeenCalledWith('timeout');
+      expect(synth.cancel).toHaveBeenCalled();
+
+      // Muted fires onDone immediately with 'skipped'
       updateProgress((p) => { p.settings.sound = false; });
       const done3 = vi.fn();
       speakEnglish('Listen now!', { mode: 'event', role: 'event', onDone: done3 });
       expect(done3).toHaveBeenCalledTimes(1);
+      expect(done3).toHaveBeenCalledWith('skipped');
     } finally {
       delete (window as unknown as Record<string, unknown>).speechSynthesis;
     }

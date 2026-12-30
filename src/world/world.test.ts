@@ -139,6 +139,14 @@ describe('Isla Lingua 3D world', () => {
     expect(pushed.collided).toBe(true);
     expect(Math.hypot(pushed.x - stoppedPos.x, pushed.z - stoppedPos.z)).toBeGreaterThanOrEqual(1.95);
 
+    // Jumping high above the train clears the collision envelope
+    const jumped = living.resolvePlayerTrainCollision(stoppedPos.x + 0.3, stoppedPos.z, stoppedPos.y + 2.2);
+    expect(jumped.collided).toBe(false);
+
+    // Reduced-motion mode keeps the train idle without entering waiting state
+    living.update(0.1, 1.5, playerOnTrack, true, true);
+    expect(living.isTrainWaitingForPlayer()).toBe(false);
+
     // Once player steps away from the rails, the train resumes moving smoothly
     const farPlayer = new THREE.Vector3(0, 2.2, 0);
     for (let i = 0; i < 10; i++) {
@@ -146,5 +154,66 @@ describe('Isla Lingua 3D world', () => {
     }
     expect(living.isTrainWaitingForPlayer()).toBe(false);
     expect(living.trainGroup.position.distanceTo(stoppedPos)).toBeGreaterThan(0.5);
+
+    // whistleBoost gives a temporary speed boost while remaining in loop (never parking)
+    const beforeWhistle = living.trainGroup.position.clone();
+    living.whistleBoost();
+    living.update(0.2, 4.0, farPlayer, false, true);
+    expect(living.trainGroup.position.distanceTo(beforeWhistle)).toBeGreaterThan(0.8);
+  });
+
+  it('guards station drags against secondary pointers and emits cancel on pointercancel or resetStationDrag', () => {
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, x: 0, y: 0, toJSON: () => ({}),
+    });
+    const camera = new THREE.PerspectiveCamera();
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    const phases: string[] = [];
+
+    const ctrl = new InputController(canvas, camera, ground, {
+      onGroundClick: () => {},
+      onInteractableClick: () => {},
+      onHoverChange: () => {},
+      onJump: () => {},
+      onInteractKey: () => {},
+      onToggleMap: () => {},
+      onEscape: () => {},
+      onOrbitDelta: () => {},
+      onZoomDelta: () => {},
+      onStationPointerClick: () => false,
+      onStationPointerMove: () => null,
+      onStationPointerDrag: (_ray, phase) => {
+        phases.push(phase);
+        return true;
+      },
+      isStationActive: () => true,
+      isModalOpen: () => false,
+    });
+
+    const ptr = (type: string, pointerId: number, x: number, y: number) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }), {
+        pointerId,
+        pointerType: 'touch',
+      });
+
+    // Start primary touch drag (pointerId 1)
+    canvas.dispatchEvent(ptr('pointerdown', 1, 200, 150));
+    // Secondary palm/finger down + move (pointerId 2) must be ignored
+    canvas.dispatchEvent(ptr('pointerdown', 2, 100, 100));
+    window.dispatchEvent(ptr('pointermove', 2, 120, 120));
+    // Primary move is forwarded
+    window.dispatchEvent(ptr('pointermove', 1, 210, 155));
+    // pointercancel emits 'cancel'
+    window.dispatchEvent(ptr('pointercancel', 1, 210, 155));
+    expect(phases).toEqual(['start', 'move', 'cancel']);
+
+    // resetStationDrag also cancels an active drag cleanly
+    phases.length = 0;
+    canvas.dispatchEvent(ptr('pointerdown', 3, 200, 150));
+    ctrl.resetStationDrag();
+    expect(phases).toEqual(['start', 'cancel']);
+
+    ctrl.dispose();
   });
 });

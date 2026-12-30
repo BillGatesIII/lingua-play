@@ -157,20 +157,32 @@ export const wordsPage: Page = (ctx) => {
       }
 
       const targetLen = wordLetterCount(puzzle, 'en');
+      const wordParts = puzzle.answer.en.trim().split(/\s+/);
+      const breakAfter = new Set<number>();
+      let accLen = 0;
+      for (let wi = 0; wi < wordParts.length - 1; wi++) {
+        accLen += wordParts[wi].length;
+        breakAfter.add(accLen - 1);
+      }
       const answer = selectedWord(puzzle, selected);
-      const slots = Array.from({ length: targetLen }, (_, slotIdx) => {
+      const slots: HTMLElement[] = [];
+      for (let slotIdx = 0; slotIdx < targetLen; slotIdx++) {
         const tileId = selected[slotIdx];
         if (tileId === undefined) {
-          return h('span', { class: 'letter-slot letter-slot--empty', 'aria-hidden': 'true' }, '_');
+          slots.push(h('span', { class: 'letter-slot letter-slot--empty', 'aria-hidden': 'true' }, '_'));
+        } else {
+          const tile = puzzle.tiles.find((t) => t.id === tileId)!;
+          slots.push(Button(tile.letter.toUpperCase(), {
+            variant: 'ghost', className: 'letter-tile letter-tile--selected', disabled: solved,
+            focusKey: `slot-${slotIdx}`,
+            ariaLabel: `Quitar letra ${tile.letter}`,
+            onClick: () => removeTile(tileId),
+          }));
         }
-        const tile = puzzle.tiles.find((t) => t.id === tileId)!;
-        return Button(tile.letter.toUpperCase(), {
-          variant: 'ghost', className: 'letter-tile letter-tile--selected', disabled: solved,
-          focusKey: `slot-${slotIdx}`,
-          ariaLabel: `Quitar letra ${tile.letter}`,
-          onClick: () => removeTile(tileId),
-        });
-      });
+        if (breakAfter.has(slotIdx)) {
+          slots.push(h('span', { class: 'letter-slot letter-slot--gap', 'aria-hidden': 'true' }, '·'));
+        }
+      }
 
       const tiles = puzzle.tiles.map((tile) => Button(tile.letter.toUpperCase(), {
         variant: 'secondary', className: 'letter-tile',
@@ -186,6 +198,10 @@ export const wordsPage: Page = (ctx) => {
         ariaLabel: `${puzzle.emoji} ${puzzle.clue.es} (escuchar palabra)`,
       });
 
+      const lengthHint = wordParts.length > 1
+        ? `${wordParts.length} palabras · ${wordParts.map((w) => w.length).join(' + ')} letras (en inglés)`
+        : `${targetLen} letras (en inglés)`;
+
       append(wrap, [
         CharacterBubble({
           emoji: '🦉',
@@ -198,14 +214,14 @@ export const wordsPage: Page = (ctx) => {
         h('div', { class: 'cols cols--map' },
           Panel('🧩 Dibujo secreto', [
             picBtn,
-            h('p', { class: 'muted' }, `🇪🇸 ${puzzle.answer.es} · ${targetLen} letras (en inglés)`),
+            h('p', { class: 'muted' }, `🇪🇸 ${puzzle.answer.es} · ${lengthHint}`),
           ]),
           Panel('🔠 Forma la palabra en inglés', [
             h('span', {
               class: 'sr-only',
               'aria-live': 'polite',
               'data-live': 'answer',
-            }, answer || 'Ninguna letra seleccionada'),
+            }, answer ? answer.toUpperCase().split('').join(' ') : 'Ninguna letra seleccionada'),
             h('div', {
               class: 'word-answer',
               role: 'group',

@@ -31,7 +31,7 @@ describe('word puzzle logic', () => {
     expect(new Set(WORDS.map((w) => w.emoji)).size).toBe(WORDS.length);
     for (const w of WORDS) {
       expect(w.answer.es).toMatch(/^[a-z]+$/);
-      expect(w.answer.en.length).toBeGreaterThan(1);
+      expect(w.answer.en).toMatch(/^[a-z]+( [a-z]+)*$/);
       expect(w.clue.es.length).toBeGreaterThan(5);
       expect(w.clue.en.length).toBeGreaterThan(5);
     }

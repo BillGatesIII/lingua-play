@@ -150,14 +150,23 @@ export function pickClockHand(
   const distHourSeg = pointToSegmentDist(dx, dy, 0, 0, hx, hy);
   const distMinSeg = pointToSegmentDist(dx, dy, 0, 0, mx, my);
 
-  const tipRadius = minuteLen * 0.36;
+  const tipRadius = minuteLen * 0.28;
   const segNearRadius = minuteLen * 0.36;
+  const nearEitherHand = Math.min(distHourSeg, distMinSeg) <= segNearRadius
+    || Math.min(distHourTip, distMinTip) <= tipRadius;
+  const r = Math.hypot(dx, dy);
 
   let hand: 'hour' | 'minute';
-  if (distHourTip <= tipRadius || distMinTip <= tipRadius) {
-    hand = distHourTip <= distMinTip + minuteLen * 0.04 ? 'hour' : 'minute';
+  if (!nearEitherHand) {
+    // Empty dial tap far from both hands: outer dial ring targets minutes, inner ring targets hours
+    hand = r <= hourLen * 1.15 ? 'hour' : 'minute';
+  } else if (
+    (distHourTip <= tipRadius || distMinTip <= tipRadius)
+    && Math.abs(distHourSeg - distMinSeg) <= minuteLen * 0.1
+  ) {
+    // Hands overlap or touch landed right between tips: compare tip knob distance directly
+    hand = distHourTip <= distMinTip + minuteLen * 0.03 ? 'hour' : 'minute';
   } else if (Math.abs(distHourSeg - distMinSeg) < minuteLen * 0.08) {
-    const r = Math.hypot(dx, dy);
     hand = r <= (hourLen + minuteLen) * 0.5 ? 'hour' : 'minute';
   } else {
     hand = distHourSeg < distMinSeg ? 'hour' : 'minute';

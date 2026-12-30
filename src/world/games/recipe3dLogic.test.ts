@@ -57,6 +57,12 @@ describe('cutPortion & cutting board pieces', () => {
     pot2 += board2.shift()!; // +1 (¼) = 3 (¾)
     expect(pot2).toBe(3);
     expect(board2).toEqual([1]);
+
+    // Edge cases: empty board, quarter-only board, and mixed sizes
+    expect(canCutBoard([1, 1])).toBe(false);
+    expect(cutBoardPieces([])).toBeNull();
+    expect(formatBoardBadgeEs([], '🍅')).toBe('🍅');
+    expect(formatBoardBadgeEs([2, 1, 1], '🍅')).toBe('½ + 2 × ¼ 🍅');
   });
 
   it('has crisp spoken English labels', () => {

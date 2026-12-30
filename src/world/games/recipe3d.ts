@@ -52,6 +52,12 @@ const COUNTER_TOP_Y = 1.46;
 const BOARD_SLAB_H = 0.18;
 const BOARD_POS = new THREE.Vector3(0.75, COUNTER_TOP_Y, 0.72);
 const POT_POS = new THREE.Vector3(3.65, COUNTER_TOP_Y, 0.35);
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+
+interface BoardPiece {
+  size: BoardPortion;
+  slot: number;
+}
 
 interface IngredientPalette {
   outer: number;
@@ -153,7 +159,8 @@ export class RecipeStation3D implements WorldGameStation {
   private recipe: KitchenRecipe = generateKitchenRecipe(this.rng, 0);
   private chef: (typeof CHEFS)[number] = CHEFS[0];
   private selectedIngId: string | null = null;
-  private boardPieces: BoardPortion[] = [];
+  private boardPieces: BoardPiece[] = [];
+  private pieceMeshes: THREE.Group[] = [];
   private pot: Record<string, number> = {};
   private history: PotHistoryEntry[] = [];
   private done = false;
@@ -407,9 +414,16 @@ export class RecipeStation3D implements WorldGameStation {
   }
 
   private cancelDrag(): void {
+    if (this.dragPieceIdx !== null && this.pieceMeshes[this.dragPieceIdx]) {
+      this.pieceMeshes[this.dragPieceIdx].visible = true;
+    }
     this.dragPieceIdx = null;
     this.dragMoved = false;
     clearGroup(this.dragGroup);
+  }
+
+  private boardSizes(): BoardPortion[] {
+    return this.boardPieces.map((p) => p.size);
   }
 
   private startRecipe(initialMessage: string | null = null): void {
@@ -489,21 +503,21 @@ export class RecipeStation3D implements WorldGameStation {
     });
   }
 
-  private getPieceLayout(idx: number, size: BoardPortion): {
+  private getPieceLayout(piece: BoardPiece): {
     x: number;
     z: number;
     thetaStart: number;
     thetaLength: number;
   } {
-    if (size === 4) {
+    if (piece.size === 4) {
       return { x: 0, z: 0, thetaStart: 0, thetaLength: Math.PI * 2 };
     }
-    if (size === 2) {
-      if (idx === 0) return { x: 0.15, z: 0.03, thetaStart: 0, thetaLength: Math.PI };
+    if (piece.size === 2) {
+      if (piece.slot === 0) return { x: 0.15, z: 0.03, thetaStart: 0, thetaLength: Math.PI };
       return { x: -0.15, z: -0.02, thetaStart: Math.PI, thetaLength: Math.PI };
     }
     const angles = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
-    const start = angles[idx % angles.length];
+    const start = angles[piece.slot % angles.length];
     const mid = start + Math.PI / 4;
     return {
       x: Math.sin(mid) * 0.16,
@@ -515,6 +529,7 @@ export class RecipeStation3D implements WorldGameStation {
 
   private rebuildPortion(): void {
     clearGroup(this.portionGroup);
+    this.pieceMeshes = [];
     const ing = this.getSelectedIngredient();
 
     if (!ing || this.boardPieces.length === 0) {
@@ -533,21 +548,23 @@ export class RecipeStation3D implements WorldGameStation {
       return;
     }
 
-    this.knifeBadge.visible = canCutBoard(this.boardPieces);
+    const sizes = this.boardSizes();
+    this.knifeBadge.visible = canCutBoard(sizes);
     const palette = INGREDIENT_PALETTES[ing.id] ?? DEFAULT_PALETTE;
     const radius = 0.54;
     const height = 0.36;
 
-    this.boardPieces.forEach((size, idx) => {
-      const lay = this.getPieceLayout(idx, size);
+    this.boardPieces.forEach((piece, idx) => {
+      const lay = this.getPieceLayout(piece);
       const wedge = makeSolidWedge(radius, height, lay.thetaStart, lay.thetaLength, palette, true);
       wedge.position.set(lay.x, height / 2 + 0.02, lay.z);
       wedge.userData.boardPieceIndex = idx;
+      this.pieceMeshes.push(wedge);
       this.portionGroup.add(wedge);
     });
 
-    const badge = createSignSprite(formatBoardBadgeEs(this.boardPieces, ing.emoji), {
-      bg: this.boardPieces[0] === 4 ? '#fffaf0' : '#fef3c7',
+    const badge = createSignSprite(formatBoardBadgeEs(sizes, ing.emoji), {
+      bg: this.boardPieces[0].size === 4 ? '#fffaf0' : '#fef3c7',
       fg: '#1f1b3d',
       width: 240,
       height: 82,
@@ -608,8 +625,8 @@ export class RecipeStation3D implements WorldGameStation {
     if (!ing) return;
     this.cancelDrag();
     this.selectedIngId = id;
-    this.boardPieces = [4];
-    this.portionPopTimer = 0.22;
+    this.boardPieces = [{ size: 4, slot: 0 }];
+    this.portionPopTimer = 0.24;
     playSfx('pop');
     speakEnglish(ing.name.en, { mode: 'click' });
     this.message = null;
@@ -627,21 +644,33 @@ export class RecipeStation3D implements WorldGameStation {
       return;
     }
 
-    const nextPieces = cutBoardPieces(this.boardPieces);
-    if (!nextPieces) {
+    const nextSizes = cutBoardPieces(this.boardSizes());
+    if (!nextSizes) {
       playSfx('step');
-      this.portionPopTimer = 0.16;
+      this.portionPopTimer = 0.24;
       this.message = '¡Ya está en ¼! Toca los trozos o la olla para echarlos.';
       this.renderHud();
       return;
     }
 
     this.cancelDrag();
+    // Preserve physical side slots when cutting: whole -> [right(0), left(1)], right half -> [0, 1], left half -> [2, 3]
+    const nextPieces: BoardPiece[] = [];
+    for (const p of this.boardPieces) {
+      if (p.size === 4) {
+        nextPieces.push({ size: 2, slot: 0 }, { size: 2, slot: 1 });
+      } else if (p.size === 2) {
+        const base = p.slot === 0 ? 0 : 2;
+        nextPieces.push({ size: 1, slot: base }, { size: 1, slot: base + 1 });
+      } else {
+        nextPieces.push(p);
+      }
+    }
     this.boardPieces = nextPieces;
     this.knifeChopTimer = 0.26;
     this.portionPopTimer = 0.24;
     playSfx('tick');
-    speakEnglish(portionSpokenEn(nextPieces[0]), { mode: 'click' });
+    speakEnglish(portionSpokenEn(nextSizes[0]), { mode: 'click' });
     this.message = null;
     this.rebuildPortion();
     this.renderHud();
@@ -651,10 +680,11 @@ export class RecipeStation3D implements WorldGameStation {
     ing: Ingredient,
     quarters: BoardPortion,
     startLocal?: THREE.Vector3,
+    thetaStart = 0,
   ): void {
     const palette = INGREDIENT_PALETTES[ing.id] ?? DEFAULT_PALETTE;
     const thetaLength = (quarters / 4) * Math.PI * 2;
-    const mesh = makeSolidWedge(0.36, 0.22, 0, thetaLength, palette, true);
+    const mesh = makeSolidWedge(0.36, 0.22, thetaStart, thetaLength, palette, true);
     const start = startLocal
       ? startLocal.clone()
       : new THREE.Vector3(BOARD_POS.x - 0.22, BOARD_POS.y + BOARD_SLAB_H + 0.36, BOARD_POS.z + 0.12);
@@ -666,6 +696,7 @@ export class RecipeStation3D implements WorldGameStation {
 
   private addPieceToPot(pieceIndex = 0, fromLocal?: THREE.Vector3): void {
     if (!this.active || this.done) return;
+    this.cancelDrag();
     const ing = this.getSelectedIngredient();
     if (!ing || this.boardPieces.length === 0) {
       playSfx('step');
@@ -675,23 +706,23 @@ export class RecipeStation3D implements WorldGameStation {
     }
 
     const idx = Math.max(0, Math.min(pieceIndex, this.boardPieces.length - 1));
-    const added = this.boardPieces[idx];
-    const lay = this.getPieceLayout(idx, added);
+    const piece = this.boardPieces[idx];
+    const lay = this.getPieceLayout(piece);
     const startPos = fromLocal ?? new THREE.Vector3(
       BOARD_POS.x - 0.22 + lay.x,
       BOARD_POS.y + BOARD_SLAB_H + 0.32,
       BOARD_POS.z + 0.12 + lay.z,
     );
 
-    // Physically remove ONLY this piece from the board so the remaining pieces stay ready!
+    // Physically remove ONLY this piece from the board so the remaining pieces stay in their exact spots!
     this.boardPieces.splice(idx, 1);
-    this.pot[ing.id] = (this.pot[ing.id] ?? 0) + added;
-    this.history.push({ ingId: ing.id, quarters: added });
-    this.spawnFlyingSlice(ing, added, startPos);
+    this.pot[ing.id] = (this.pot[ing.id] ?? 0) + piece.size;
+    this.history.push({ ingId: ing.id, quarters: piece.size });
+    this.spawnFlyingSlice(ing, piece.size, startPos, lay.thetaStart);
     playSfx('splash');
-    speakEnglish(portionSpokenEn(added), { mode: 'click' });
+    speakEnglish(portionSpokenEn(piece.size), { mode: 'click' });
 
-    this.portionPopTimer = 0.18;
+    this.portionPopTimer = 0.24;
     this.potBounceTimer = 0.28;
     this.message = null;
     this.rebuildPortion();
@@ -720,6 +751,7 @@ export class RecipeStation3D implements WorldGameStation {
     if (!this.active || this.done) return;
     this.pot = {};
     this.history = [];
+    this.clearFlyingSlices();
     playSfx('remove');
     this.potBounceTimer = 0.22;
     this.message = null;
@@ -790,15 +822,16 @@ export class RecipeStation3D implements WorldGameStation {
 
     const selected = this.getSelectedIngredient();
     const hasPieces = selected !== null && this.boardPieces.length > 0;
-    const pieceSize = this.boardPieces[0];
+    const sizes = this.boardSizes();
+    const pieceSize = this.boardPieces[0]?.size;
     const cutLabel = !hasPieces
       ? '🔪 Cortar'
       : pieceSize === 4
         ? '🔪 Cortar (1 → 2×½)'
         : pieceSize === 2
-          ? '🔪 Cortar (½ → ¼)'
+          ? (this.boardPieces.length > 1 ? '🔪 Cortar (2×½ → 4×¼)' : '🔪 Cortar (½ → 2×¼)')
           : '🔪 En ¼';
-    const addLabel = hasPieces && selected
+    const addLabel = hasPieces && selected && pieceSize
       ? `🥣 Echar ${quartersBadge(pieceSize)} ${selected.emoji}`
       : '🥣 Echar';
 
@@ -821,27 +854,32 @@ export class RecipeStation3D implements WorldGameStation {
       actions: [
         Button(cutLabel, {
           variant: 'ghost',
-          disabled: !hasPieces || !canCutBoard(this.boardPieces),
+          focusKey: 'recipe-cut',
+          disabled: !hasPieces || !canCutBoard(sizes),
           onClick: () => this.cutCurrentPortion(),
         }),
         Button(addLabel, {
           variant: 'primary',
+          focusKey: 'recipe-add',
           disabled: !hasPieces,
           onClick: () => this.addPieceToPot(0),
         }),
         Button('↩️ Quitar', {
           variant: 'ghost',
+          focusKey: 'recipe-undo',
           disabled: this.history.length === 0,
           onClick: () => this.undoLastAddition(),
         }),
         Button('🫧 Vaciar', {
           variant: 'ghost',
+          focusKey: 'recipe-empty',
           disabled: this.history.length === 0,
           onClick: () => this.emptyPot(),
         }),
         ...KITCHEN_VERBS.map((v) =>
           Button(`${v.emoji} ${v.label.es}`, {
             variant: 'secondary',
+            focusKey: `recipe-verb-${v.id}`,
             onClick: () => this.finishWithVerb(v.id),
           }),
         ),
@@ -859,36 +897,45 @@ export class RecipeStation3D implements WorldGameStation {
     | null {
     const targets: THREE.Object3D[] = [
       ...Array.from(this.pantryPlates.values(), (p) => p.group),
-      this.knifePivot,
-      this.portionGroup,
       this.boardGroup,
       this.potGroup,
     ];
     const hits = raycaster.intersectObjects(targets, true);
-    if (hits.length === 0) return null;
-    const obj = hits[0].object;
-    const ingId = pickUserData<string>(obj, 'ingId');
-    if (ingId) return { kind: 'pantry', ingId };
-    const pieceIndex = pickUserData<number>(obj, 'boardPieceIndex');
-    if (pieceIndex !== undefined) return { kind: 'piece', pieceIndex };
-    const part = pickUserData<string>(obj, 'stationPart');
-    if (part === 'knife') return { kind: 'knife' };
-    if (part === 'board') return { kind: 'board' };
-    if (part === 'pot') return { kind: 'pot' };
+    for (const hit of hits) {
+      const obj = hit.object;
+      const ingId = pickUserData<string>(obj, 'ingId');
+      if (ingId) return { kind: 'pantry', ingId };
+      const pieceIndex = pickUserData<number>(obj, 'boardPieceIndex');
+      if (pieceIndex !== undefined) return { kind: 'piece', pieceIndex };
+      const part = pickUserData<string>(obj, 'stationPart');
+      if (part === 'knife') {
+        // Ignore knife hits while the knife is mid-chop across the board so quick follow-up taps hit pieces
+        if (this.knifeChopTimer > 0.08) continue;
+        return { kind: 'knife' };
+      }
+      if (part === 'board') return { kind: 'board' };
+      if (part === 'pot') return { kind: 'pot' };
+    }
     return null;
   }
 
   private rayToCounterLocal(raycaster: THREE.Raycaster): THREE.Vector3 | null {
-    this.dragPlane.set(new THREE.Vector3(0, 1, 0), -(this.position.y + COUNTER_TOP_Y + 0.55));
+    this.dragPlane.set(UP_AXIS, -(this.position.y + COUNTER_TOP_Y + 0.55));
     if (!raycaster.ray.intersectPlane(this.dragPlane, this.tmpWorldHit)) return null;
     return this.group.worldToLocal(this.tmpWorldHit.clone());
   }
 
-  onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean {
+  onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean {
     if (!this.active || this.done) return false;
+    if (phase === 'cancel') {
+      const wasDragging = this.dragPieceIdx !== null;
+      this.cancelDrag();
+      return wasDragging;
+    }
     if (phase === 'start') {
       const hit = this.raycastStation(raycaster);
       if (!hit || hit.kind !== 'piece') return false;
+      this.cancelDrag();
       const local = this.rayToCounterLocal(raycaster);
       this.dragPieceIdx = hit.pieceIndex;
       this.dragMoved = false;
@@ -905,15 +952,19 @@ export class RecipeStation3D implements WorldGameStation {
       const local = this.rayToCounterLocal(raycaster);
       if (!local) return true;
       this.dragCurrentLocal.copy(local);
-      if (!this.dragMoved && local.distanceTo(this.dragStartLocal) > 0.35) {
+      if (!this.dragMoved && local.distanceTo(this.dragStartLocal) > 0.42) {
         this.dragMoved = true;
         const ing = this.getSelectedIngredient();
-        const size = this.boardPieces[this.dragPieceIdx];
-        if (ing && size) {
+        const piece = this.boardPieces[this.dragPieceIdx];
+        if (ing && piece) {
           clearGroup(this.dragGroup);
+          const lay = this.getPieceLayout(piece);
           const palette = INGREDIENT_PALETTES[ing.id] ?? DEFAULT_PALETTE;
-          const ghost = makeSolidWedge(0.46, 0.28, 0, (size / 4) * Math.PI * 2, palette, true);
+          const ghost = makeSolidWedge(0.46, 0.28, lay.thetaStart, lay.thetaLength, palette, true);
           this.dragGroup.add(ghost);
+          if (this.pieceMeshes[this.dragPieceIdx]) {
+            this.pieceMeshes[this.dragPieceIdx].visible = false;
+          }
         }
       }
       if (this.dragMoved && this.dragGroup.children[0]) {
@@ -934,9 +985,14 @@ export class RecipeStation3D implements WorldGameStation {
     if (!moved) {
       // Crisp tap on a piece on the cutting board tosses it right into the pot!
       this.addPieceToPot(idx);
-    } else if (release.x > 1.75) {
-      // Dragged over toward the pot!
-      this.addPieceToPot(idx, new THREE.Vector3(release.x, COUNTER_TOP_Y + 0.85, release.z));
+    } else if (release.x > 2.1 && release.z >= -1.6 && release.z <= 2.2) {
+      // Dragged past the cutting board toward the pot (clamped cleanly to counter bounds)
+      const start = new THREE.Vector3(
+        Math.max(-2.2, Math.min(4.6, release.x)),
+        COUNTER_TOP_Y + 0.85,
+        Math.max(-1.2, Math.min(1.8, release.z)),
+      );
+      this.addPieceToPot(idx, start);
     }
     return true;
   }
@@ -952,23 +1008,23 @@ export class RecipeStation3D implements WorldGameStation {
     const sel = this.getSelectedIngredient();
     if (hit.kind === 'knife') {
       if (!sel || this.boardPieces.length === 0) return '🔪 Cuchillo';
-      const sz = this.boardPieces[0];
+      const sz = this.boardPieces[0].size;
       if (sz === 4) return `🔪 Cortar ${sel.emoji} en dos mitades (½)`;
       if (sz === 2) return `🔪 Cortar ${sel.emoji} en cuartos (¼)`;
       return `🔪 ${sel.emoji} ya está en ¼`;
     }
     if (hit.kind === 'piece' && sel && this.boardPieces.length > 0) {
-      const sz = this.boardPieces[hit.pieceIndex] ?? this.boardPieces[0];
-      return `🥣 Toca o arrastra ${quartersBadge(sz)} ${sel.emoji} a la olla`;
+      const piece = this.boardPieces[hit.pieceIndex] ?? this.boardPieces[0];
+      return `🥣 Toca o arrastra ${quartersBadge(piece.size)} ${sel.emoji} a la olla`;
     }
     if (hit.kind === 'board') {
       if (!sel || this.boardPieces.length === 0) return '🪵 Tabla de cortar';
-      return canCutBoard(this.boardPieces)
-        ? `🔪 Toca el cuchillo para cortar ${sel.emoji}`
+      return canCutBoard(this.boardSizes())
+        ? `🔪 Cortar ${sel.emoji} (toca la tabla o el cuchillo)`
         : `🥣 Toca los trozos de ${sel.emoji} para echarlos a la olla`;
     }
     return sel && this.boardPieces.length > 0
-      ? `🥣 Echar ${quartersBadge(this.boardPieces[0])} ${sel.emoji} a la olla`
+      ? `🥣 Echar ${quartersBadge(this.boardPieces[0].size)} ${sel.emoji} a la olla`
       : '🍲 Olla';
   }
 
@@ -989,15 +1045,44 @@ export class RecipeStation3D implements WorldGameStation {
       return true;
     }
     if (hit.kind === 'board') {
-      if (canCutBoard(this.boardPieces)) {
+      if (!this.hasBoardPieces()) {
+        playSfx('step');
+        this.message = 'Primero toca un ingrediente de los platos de la mesa.';
+        this.renderHud();
+        return true;
+      }
+      if (canCutBoard(this.boardSizes())) {
         this.cutCurrentPortion();
-      } else if (this.hasBoardPieces()) {
+      } else {
         this.addPieceToPot(0);
       }
       return true;
     }
     if (hit.kind === 'pot') {
       this.addPieceToPot(0);
+      return true;
+    }
+    return false;
+  }
+
+  onKeyDown(e: KeyboardEvent): boolean {
+    if (!this.active || this.done) return false;
+    const target = e.target instanceof Element ? e.target : null;
+    if (e.key >= '1' && e.key <= '6') {
+      const idx = Number(e.key) - 1;
+      const ing = this.recipe.pantry[idx];
+      if (ing) {
+        this.selectIngredient(ing.id);
+        return true;
+      }
+    }
+    if (target?.closest('button, a, [role="button"]')) return false;
+    if (e.key === 'c' || e.key === 'C' || e.key === 'k' || e.key === 'K') {
+      this.cutCurrentPortion();
+      return true;
+    }
+    if (e.key === 'Backspace') {
+      this.undoLastAddition();
       return true;
     }
     return false;

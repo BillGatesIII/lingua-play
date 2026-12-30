@@ -55,6 +55,17 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
     mosaic: [5, 5],
   };
 
+  const PIN_SHORT_NAMES: Partial<Record<LandmarkId, string>> = {
+    plaza: 'Loro',
+    treehouse: 'Refugio',
+    detective: 'Pistas',
+    words: 'Búho',
+    garden: 'Jardín',
+    balance: 'Balanzas',
+    stars: 'Estrellas',
+    mosaic: 'Mosaicos',
+  };
+
   const pins = MAP_DESTINATIONS.map((d) => {
     const pad = LANDMARK_PADS[d.id];
     const [ox, oz] = PIN_OFFSETS[d.id] ?? [0, 0];
@@ -65,14 +76,17 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
       class: 'wm-pin',
       style: `left:${left}%;top:${top}%`,
       title: `${d.label} — ${d.sub}`,
+      'aria-label': `Caminar hasta ${d.label} — ${d.sub}`,
       onclick: () => opts.onWalkTo(d.id),
     },
-    h('span', { class: 'wm-pin__emoji' }, d.emoji),
-    h('span', { class: 'wm-pin__name' }, d.label.split(' ')[0]));
+    h('span', { class: 'wm-pin__emoji', 'aria-hidden': 'true' }, d.emoji),
+    h('span', { class: 'wm-pin__name' }, PIN_SHORT_NAMES[d.id] ?? d.label.split(' ')[0]));
   });
 
   const playerDot = h('div', {
     class: 'wm-player',
+    role: 'img',
+    'aria-label': 'Tú estás aquí',
     style: `left:${toPct(opts.playerX)}%;top:${toPct(opts.playerZ)}%`,
     title: 'Tú estás aquí',
   }, '📍');
@@ -81,6 +95,7 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
     h('div', { class: 'wm-head' },
       h('h2', {}, '🗺️ Mapa de Isla Lingua'),
       Button('✖', { variant: 'ghost', className: 'btn--mini', ariaLabel: 'Cerrar mapa', onClick: opts.onClose })),
+    h('p', { class: 'wm-hint muted' }, '🚶 Toca un lugar en el mapa o en la lista para caminar hasta allí.'),
     opts.activeQuest
       ? h('p', { class: 'wm-quest' }, `⭐ Misión: ${opts.activeQuest.title.es} — ${opts.activeQuest.prompt.es}`)
       : null,
@@ -93,6 +108,7 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
         type: 'button',
         class: 'wm-row',
         title: `${d.label} — ${d.sub}`,
+        'aria-label': `Caminar hasta ${d.label} — ${d.sub}`,
         onclick: () => opts.onWalkTo(d.id),
       },
       h('span', { class: 'wm-row__title' }, `${d.emoji} ${d.label}`),

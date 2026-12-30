@@ -280,14 +280,8 @@ export const stationPage: Page = (ctx) => {
       };
     };
 
-    const pickHand = (e: PointerEvent, pt: { x: number; y: number }): HandKind => {
-      const picked = pickClockHand(pt.x - cx, pt.y - cy, clock, hourLen, minLen);
-      if (picked.nearHand) return picked.hand;
-      const targetEl = e.target as Element | null;
-      const direct = targetEl?.closest?.('[data-hand]')?.getAttribute('data-hand');
-      if (direct === 'hour' || direct === 'minute') return direct;
-      return picked.hand;
-    };
+    const pickHand = (pt: { x: number; y: number }) =>
+      pickClockHand(pt.x - cx, pt.y - cy, clock, hourLen, minLen);
 
     const applyPointerAngle = (hand: HandKind, pt: { x: number; y: number }) => {
       const dx = pt.x - cx;
@@ -316,7 +310,8 @@ export const stationPage: Page = (ctx) => {
       e.preventDefault();
       cancelPendingHover();
       const pt = pointerToSvg(e);
-      dragging = pickHand(e, pt);
+      const picked = pickHand(pt);
+      dragging = picked.hand;
       activePointerId = e.pointerId;
       movedDuringDrag = false;
       pointerDownHadButtons = e.buttons !== 0;
@@ -328,7 +323,9 @@ export const stationPage: Page = (ctx) => {
       } catch {
         /* ignore in jsdom */
       }
-      applyPointerAngle(dragging, pt);
+      if (!picked.nearHand) {
+        applyPointerAngle(dragging, pt);
+      }
     });
 
     clockSvg.addEventListener('pointermove', (e: PointerEvent) => {

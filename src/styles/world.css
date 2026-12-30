@@ -536,9 +536,11 @@ body:has(.app--world) .voice-bubble--floating {
   -webkit-touch-callout: none;
   touch-action: manipulation;
 }
-.wd-spin-btn:hover {
-  background: var(--sun);
-  transform: scale(1.08);
+@media (hover: hover) {
+  .wd-spin-btn:hover {
+    background: var(--sun);
+    transform: scale(1.08);
+  }
 }
 .wd-spin-icon {
   width: 1.55rem;
@@ -634,6 +636,7 @@ body:has(.app--world) .voice-bubble--floating {
 }
 .wm-head { display: flex; align-items: center; justify-content: space-between; }
 .wm-head h2 { margin: 0; }
+.wm-hint { margin: -4px 0 0; }
 .wm-quest {
   margin: 0;
   background: var(--sun);
@@ -667,6 +670,7 @@ body:has(.app--world) .voice-bubble--floating {
   align-items: center;
   padding: 3px 7px;
   background: var(--white);
+  color: var(--ink);
   border: 2px solid var(--ink);
   border-radius: var(--radius-pill);
   font: inherit;
@@ -674,8 +678,11 @@ body:has(.app--world) .voice-bubble--floating {
   font-weight: 900;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
-.wm-pin:hover { background: var(--sun); transform: translate(-50%, -50%) scale(1.1); }
 .wm-pin__emoji { font-size: 1.15rem; line-height: 1; }
 .wm-player {
   position: absolute;
@@ -706,12 +713,16 @@ body:has(.app--world) .voice-bubble--floating {
   box-shadow: var(--shadow-sm);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: manipulation;
   transition: transform var(--dur) var(--ease-pop), background-color var(--dur);
 }
-.wm-row:hover {
-  background: var(--sun);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .wm-pin:hover { background: var(--sun); transform: translate(-50%, -50%) scale(1.1); }
+  .wm-row:hover {
+    background: var(--sun);
+    transform: translateY(-2px);
+  }
 }
 .wm-row:active {
   transform: translateY(1px);
@@ -827,9 +838,10 @@ body:has(.app--world) .voice-bubble--floating {
     justify-content: space-between;
   }
   .wd-spin-btn {
-    width: 2.7rem;
-    height: 2.7rem;
-    min-height: 2.7rem;
+    width: max(2.7rem, 44px);
+    height: max(2.7rem, 44px);
+    min-width: 44px;
+    min-height: 44px;
     font-size: 1.35rem;
   }
   .world-drawer {

@@ -133,5 +133,21 @@ describe('station logic', () => {
     expect(pickClockHand(0.05, -0.9, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('hour');
     expect(pickClockHand(0.05, -0.5, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('hour');
     expect(pickClockHand(0.05, -1.42, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('minute');
+
+    // Clock at 3:15 (hands nearly overlapping right): outer minute shaft picks minute, inner hour tip picks hour
+    const shaft315 = pickClockHand(1.22, 0.02, { hour: 3, minute: 15 }, hourLen, minLen);
+    expect(shaft315.hand).toBe('minute');
+    expect(shaft315.nearHand).toBe(true);
+    const hourTip315 = pickClockHand(0.92, 0.14, { hour: 3, minute: 15 }, hourLen, minLen);
+    expect(hourTip315.hand).toBe('hour');
+    expect(hourTip315.nearHand).toBe(true);
+
+    // Empty dial tap far from both hands: outer ring around 5 o'clock picks minute, inner ring picks hour
+    const outerEmpty = pickClockHand(0.75, 1.3, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(outerEmpty.nearHand).toBe(false);
+    expect(outerEmpty.hand).toBe('minute');
+    const innerEmpty = pickClockHand(-0.5, 0.5, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(innerEmpty.nearHand).toBe(false);
+    expect(innerEmpty.hand).toBe('hour');
   });
 });
