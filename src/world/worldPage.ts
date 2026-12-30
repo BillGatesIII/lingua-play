@@ -413,31 +413,22 @@ export const worldPage: Page = (ctx) => {
     openModalContent('avatar', drawer, drawer.dispose);
   };
 
-  const teleportToPad = (id: LandmarkId) => {
-    closeModal();
-    if (activeStation) exitActiveStation();
-    resetTreehouseToGround(false);
-    camCtrl.clearFocusTarget();
+  const getDestinationWalkPoint = (id: LandmarkId): THREE.Vector3 => {
     if (id === 'treehouse') {
-      playerPos.copy(treehouse.ladderBottomPos);
-    } else {
-      const pad = LANDMARK_PADS[id];
-      const tx = pad.x;
-      const tz = id === 'melody'
-        ? pad.z + 6.4
-        : id === 'mosaic'
-          ? pad.z + 6.8
-          : id === 'station' || id === 'market' || id === 'colors' || id === 'recipe' || id === 'detective' || id === 'words' || id === 'garden' || id === 'balance' || id === 'stars'
-            ? pad.z + 5.2
-            : pad.z;
-      playerPos.set(tx, getTerrainHeight(tx, tz), tz);
+      return treehouse.ladderBottomPos.clone();
     }
-    walkTarget = null;
-    pendingInteract = null;
-    walkRing.visible = false;
-    avatar.root.position.copy(playerPos);
-    camCtrl.snapToTarget(playerPos);
-    playSfx('pop');
+    const pad = LANDMARK_PADS[id];
+    const tx = pad.x;
+    const tz = id === 'melody'
+      ? pad.z + 6.4
+      : id === 'mosaic'
+        ? pad.z + 6.8
+        : id === 'plaza'
+          ? pad.z + 3
+          : id === 'compass'
+            ? pad.z
+            : pad.z + 5.2;
+    return new THREE.Vector3(tx, getTerrainHeight(tx, tz), tz);
   };
 
   const openMap = () => {
@@ -448,9 +439,8 @@ export const worldPage: Page = (ctx) => {
       activeQuest: questDirector.getActiveQuest(),
       onWalkTo: (id) => {
         closeModal();
-        const pad = LANDMARK_PADS[id];
-        const dz = id === 'melody' ? 6.4 : id === 'mosaic' ? 6.8 : 4;
-        const pt = new THREE.Vector3(pad.x, getTerrainHeight(pad.x, pad.z + dz), pad.z + dz);
+        const pt = getDestinationWalkPoint(id);
+        pendingInteract = null;
         afterSlideInteract = null;
         afterSlideWalkTarget = null;
         if (treehouseState === 'deck') {
@@ -459,7 +449,6 @@ export const worldPage: Page = (ctx) => {
           treehouseState = 'sliding';
           treehouseAnimT = 0;
           walkTarget = null;
-          pendingInteract = null;
           walkRing.visible = false;
           afterSlideWalkTarget = pt;
           isGrounded = false;
@@ -470,12 +459,11 @@ export const worldPage: Page = (ctx) => {
           afterSlideWalkTarget = pt;
         } else {
           walkTarget = pt;
-          walkRing.position.set(pt.x, pt.y + 0.14, pt.z);
+          walkRing.position.set(pt.x, Math.max(pt.y, 0.35) + 0.14, pt.z);
           walkRing.visible = true;
         }
         parrot.guideToward(pt);
       },
-      onTeleportTo: (id) => teleportToPad(id),
       onClose: () => closeModal(),
     }));
   };
@@ -943,6 +931,16 @@ export const worldPage: Page = (ctx) => {
           playerYaw += diff * Math.min(1, dt * 12);
         }
 
+        // Prevent walking or clipping through the train locomotive/carriages while rails stay crossable
+        if (treehouseState === 'ground') {
+          const trainCol = living.resolvePlayerTrainCollision(playerPos.x, playerPos.z, playerPos.y);
+          if (trainCol.collided) {
+            const safe = collisions.resolveMovement(trainCol.x, trainCol.z);
+            playerPos.x = safe.x;
+            playerPos.z = safe.z;
+          }
+        }
+
         // Gravity & jump (with gentler bee-wings flutter!)
         if (treehouseState === 'ground') {
           const groundY = getTerrainHeight(playerPos.x, playerPos.z);
@@ -1018,7 +1016,7 @@ export const worldPage: Page = (ctx) => {
     terrain.update(elapsed, reducedMotion);
     fireflies.update(reducedMotion ? 0 : elapsed, profile.mood === 'evening');
     treehouse.update(reducedMotion ? 0 : elapsed);
-    living.update(dt, elapsed, playerPos, reducedMotion);
+    living.update(dt, elapsed, playerPos, reducedMotion, !activeStation && treehouseState === 'ground');
     parrot.update(dt, reducedMotion ? 0 : elapsed, playerPos, playerYaw, moving);
     questDirector.update(dt, reducedMotion ? 0 : elapsed);
     for (const st of stations) st.update(dt, elapsed, reducedMotion);

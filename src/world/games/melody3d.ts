@@ -13,7 +13,7 @@ import {
 import { diagnoseMelodyMistake } from '../../shared/coach';
 import { mulberry32, shuffle } from '../../shared/rng';
 import { playNote, playSfx } from '../../shared/sfx';
-import { speakEnglish } from '../../shared/voice';
+import { speakEnglish, stopSpeech } from '../../shared/voice';
 import { Button } from '../../ui/components';
 import { h } from '../../ui/dom';
 import { LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
@@ -56,11 +56,13 @@ export class MelodyStation3D implements WorldGameStation {
   private puzzle: MelodyPuzzle = generateMelody(this.rng, 0);
   private played: ShellNoteId[] = [];
   private playingDemo = false;
+  private waitingForSpeech = false;
   private done = false;
   private earned: string[] = [];
   private message: string | null = null;
   private mistakes = 0;
   private demoTimers = new Set<number>();
+  private demoGen = 0;
 
   private readonly banner: THREE.Sprite;
   private readonly shells = new Map<ShellNoteId, ShellVisual>();
@@ -269,8 +271,10 @@ export class MelodyStation3D implements WorldGameStation {
   exit(): void {
     this.active = false;
     this.banner.visible = true;
+    this.demoGen += 1;
     this.clearDemoTimers();
     this.playingDemo = false;
+    this.waitingForSpeech = false;
     this.celebrateTimer = 0;
     this.shells.forEach((vis) => {
       vis.pulse = 0;
@@ -287,12 +291,32 @@ export class MelodyStation3D implements WorldGameStation {
     this.played = [];
     this.mistakes = 0;
     this.message = initialMessage;
-    speakEnglish(this.puzzle.instruction.en, { mode: 'event', role: 'event' });
-    this.playDemo(false);
+    this.clearDemoTimers();
+    const gen = ++this.demoGen;
+    this.playingDemo = true;
+    this.waitingForSpeech = true;
+    this.renderHud();
+    speakEnglish(this.puzzle.instruction.en, {
+      mode: 'event',
+      role: 'event',
+      onDone: () => {
+        if (!this.active || gen !== this.demoGen) return;
+        this.waitingForSpeech = false;
+        const waitId = window.setTimeout(() => {
+          this.demoTimers.delete(waitId);
+          if (!this.active || gen !== this.demoGen) return;
+          this.playDemo(false, false);
+        }, 280);
+        this.demoTimers.add(waitId);
+      },
+    });
   }
 
-  private playDemo(clearMessage = true): void {
+  private playDemo(clearMessage = true, interruptSpeech = true): void {
+    if (interruptSpeech) stopSpeech();
     this.clearDemoTimers();
+    const gen = ++this.demoGen;
+    this.waitingForSpeech = false;
     this.playingDemo = true;
     this.played = [];
     if (clearMessage) this.message = null;
@@ -301,7 +325,7 @@ export class MelodyStation3D implements WorldGameStation {
     this.puzzle.demo.forEach((noteId, i) => {
       const id = window.setTimeout(() => {
         this.demoTimers.delete(id);
-        if (!this.active) return;
+        if (!this.active || gen !== this.demoGen) return;
         this.triggerShellVisual(noteId);
       }, 360 + i * 540);
       this.demoTimers.add(id);
@@ -309,7 +333,7 @@ export class MelodyStation3D implements WorldGameStation {
 
     const endId = window.setTimeout(() => {
       this.demoTimers.delete(endId);
-      if (!this.active) return;
+      if (!this.active || gen !== this.demoGen) return;
       this.playingDemo = false;
       this.renderHud();
     }, 360 + this.puzzle.demo.length * 540 + 180);
@@ -412,7 +436,7 @@ export class MelodyStation3D implements WorldGameStation {
       },
       message: this.message,
       actions: [
-        Button(this.playingDemo ? '🎵 Sonando…' : '🔊 Escuchar', {
+        Button(this.waitingForSpeech ? '🗣️ Escucha…' : this.playingDemo ? '🎵 Sonando…' : '🔊 Escuchar', {
           variant: 'secondary',
           disabled: this.playingDemo,
           onClick: () => this.playDemo(),

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DISHES, INGREDIENTS } from '../../games/recipe/logic';
 import { mulberry32 } from '../../shared/rng';
 import {
+  canCutBoard,
   checkKitchenPot,
+  cutBoardPieces,
   cutPortion,
+  formatBoardBadgeEs,
   formatPotSummaryEs,
   generateKitchenRecipe,
   KITCHEN_PANTRY_SIZE,
@@ -11,6 +14,7 @@ import {
   kitchenRecipeSpeech,
   ingredientAmountText,
   portionSpokenEn,
+  type BoardPortion,
 } from './recipe3dLogic';
 
 const byId = (id: string) => {
@@ -19,11 +23,40 @@ const byId = (id: string) => {
   return found;
 };
 
-describe('cutPortion', () => {
+describe('cutPortion & cutting board pieces', () => {
   it('cuts whole → half → quarter and clamps at quarter', () => {
     expect(cutPortion(4)).toBe(2);
     expect(cutPortion(2)).toBe(1);
     expect(cutPortion(1)).toBe(1);
+  });
+
+  it('splits real board pieces and keeps remaining pieces for 3/4 via quarters or half + quarter', () => {
+    expect(canCutBoard([])).toBe(false);
+    expect(canCutBoard([4])).toBe(true);
+    expect(cutBoardPieces([4])).toEqual([2, 2]);
+    expect(cutBoardPieces([2, 2])).toEqual([1, 1, 1, 1]);
+    expect(cutBoardPieces([1, 1, 1, 1])).toBeNull();
+
+    // Path A: cut whole → 4 quarters, toss 3 into pot → 3/4 in pot, 1 quarter left on board
+    let board: BoardPortion[] = [4];
+    board = cutBoardPieces(board)!;
+    board = cutBoardPieces(board)!;
+    expect(formatBoardBadgeEs(board, '🍅')).toBe('4 × ¼ 🍅');
+    let pot = 0;
+    for (let i = 0; i < 3; i++) pot += board.shift()!;
+    expect(pot).toBe(3);
+    expect(board).toEqual([1]);
+    expect(formatBoardBadgeEs(board, '🍅')).toBe('¼ 🍅');
+
+    // Path B: cut whole → 2 halves, toss 1 half, cut remaining half → 2 quarters, toss 1 quarter → 3/4!
+    let board2: BoardPortion[] = cutBoardPieces([4])!;
+    let pot2 = board2.shift()!; // 2 (½)
+    expect(board2).toEqual([2]);
+    board2 = cutBoardPieces(board2)!;
+    expect(board2).toEqual([1, 1]);
+    pot2 += board2.shift()!; // +1 (¼) = 3 (¾)
+    expect(pot2).toBe(3);
+    expect(board2).toEqual([1]);
   });
 
   it('has crisp spoken English labels', () => {

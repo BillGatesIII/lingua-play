@@ -20,7 +20,7 @@ export const wordsPage: Page = (ctx) => {
   const director = createGameDirector(rng);
   let index = 0;
   let usedEmojis: string[] = [];
-  let puzzle: WordPuzzle = generateWordPuzzle(rng, index, 'es', usedEmojis);
+  let puzzle: WordPuzzle = generateWordPuzzle(rng, index, 'en', usedEmojis);
   let selected: number[] = [];
   let solved = false;
   let closed = false;
@@ -31,11 +31,11 @@ export const wordsPage: Page = (ctx) => {
 
   function selectTile(id: number) {
     if (solved || closed) return;
-    if (!selected.includes(id) && selected.length < wordLetterCount(puzzle, 'es')) {
+    if (!selected.includes(id) && selected.length < wordLetterCount(puzzle, 'en')) {
       selected = [...selected, id];
       message = null;
       playSfx('pop');
-      const full = selected.length === wordLetterCount(puzzle, 'es');
+      const full = selected.length === wordLetterCount(puzzle, 'en');
       const nextTile = puzzle.tiles.find((tile) => !selected.includes(tile.id));
       draw(full ? 'check-word' : nextTile ? `tile-${nextTile.id}` : undefined);
     }
@@ -51,22 +51,22 @@ export const wordsPage: Page = (ctx) => {
 
   function checkWord(anchor?: HTMLElement) {
     if (solved || closed) return;
-    if (isWordSolved(puzzle, selected, 'es')) {
+    if (isWordSolved(puzzle, selected, 'en')) {
       solved = true;
       usedEmojis = [...usedEmojis, puzzle.emoji];
-      solvedWords.push(`${puzzle.emoji} ${puzzle.answer.es}`);
+      solvedWords.push(`${puzzle.emoji} ${puzzle.answer.en}`);
       updateProgress((p) => {
         p.words.solved += 1;
         if (!p.words.badges.includes(puzzle.emoji)) p.words.badges.push(puzzle.emoji);
       });
       playSfx('surprise');
       speakEnglish(director.celebrate(puzzle.answer.en), { anchor, mode: 'event' });
-      message = '¡Palabra encontrada! 🎉';
+      message = `¡Palabra encontrada! «${puzzle.answer.en}» = ${puzzle.answer.es} 🎉`;
     } else {
       playSfx('oops');
       const attempt = selectedWord(puzzle, selected);
       const mistake = wordMistake(attempt, rng);
-      const advice = diagnoseWordMistake(puzzle, attempt, 'es');
+      const advice = diagnoseWordMistake(puzzle, attempt, 'en');
       speakEnglish(director.encourage(advice.hint, mistake.en), { anchor, mode: 'event' });
       message = mistake.es;
     }
@@ -88,7 +88,7 @@ export const wordsPage: Page = (ctx) => {
         'Marvellous! Berta the owl is impressed!',
       ]), { mode: 'event' });
     } else {
-      puzzle = generateWordPuzzle(rng, index, 'es', usedEmojis);
+      puzzle = generateWordPuzzle(rng, index, 'en', usedEmojis);
       selected = [];
       solved = false;
       playSfx('step');
@@ -111,7 +111,7 @@ export const wordsPage: Page = (ctx) => {
       removeTile(selected[selected.length - 1]);
       return;
     }
-    if (e.key === 'Enter' && selected.length === wordLetterCount(puzzle, 'es')) {
+    if (e.key === 'Enter' && selected.length === wordLetterCount(puzzle, 'en')) {
       const target = e.target instanceof Element ? e.target : null;
       if (e.defaultPrevented || target?.closest('button, a, [role="button"]')) return;
       e.preventDefault();
@@ -143,7 +143,7 @@ export const wordsPage: Page = (ctx) => {
           tone: 'sea',
           title: '¡Taller de palabras terminado! ✨',
           art: h('p', { class: 'big-emoji' }, solvedWords.join(' · ')),
-          body: '¡Buen trabajo con esas letras! Vuelve cuando quieras.',
+          body: '¡Buen trabajo con esas palabras en inglés! Vuelve cuando quieras.',
           againLabel: 'Otra vez',
           againVoice: 'Play again',
           againFocusKey: 'play-again',
@@ -156,7 +156,7 @@ export const wordsPage: Page = (ctx) => {
         return wrap;
       }
 
-      const targetLen = wordLetterCount(puzzle, 'es');
+      const targetLen = wordLetterCount(puzzle, 'en');
       const answer = selectedWord(puzzle, selected);
       const slots = Array.from({ length: targetLen }, (_, slotIdx) => {
         const tileId = selected[slotIdx];
@@ -183,7 +183,7 @@ export const wordsPage: Page = (ctx) => {
       const picBtn = SpeakButton(puzzle.emoji, {
         english: puzzle.answer.en,
         className: 'word-picture-btn',
-        ariaLabel: `${puzzle.emoji} ${puzzle.clue.es} (escuchar en inglés)`,
+        ariaLabel: `${puzzle.emoji} ${puzzle.clue.es} (escuchar palabra)`,
       });
 
       append(wrap, [
@@ -193,14 +193,14 @@ export const wordsPage: Page = (ctx) => {
           name: 'Berta el búho',
           englishName: 'Berta the owl',
           text: puzzle.clue.es,
-          englishText: puzzle.clue.en,
+          englishText: `${puzzle.answer.en}. ${puzzle.clue.en}`,
         }),
         h('div', { class: 'cols cols--map' },
           Panel('🧩 Dibujo secreto', [
             picBtn,
-            h('p', { class: 'muted' }, `${targetLen} letras`),
+            h('p', { class: 'muted' }, `🇪🇸 ${puzzle.answer.es} · ${targetLen} letras (en inglés)`),
           ]),
-          Panel('🔠 Forma la palabra', [
+          Panel('🔠 Forma la palabra en inglés', [
             h('span', {
               class: 'sr-only',
               'aria-live': 'polite',

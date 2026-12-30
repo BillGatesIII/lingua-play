@@ -43,7 +43,7 @@ export class WordsStation3D implements WorldGameStation {
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
-  private puzzle: WordPuzzle = generateWordPuzzle(this.rng, 0, 'es');
+  private puzzle: WordPuzzle = generateWordPuzzle(this.rng, 0, 'en');
   private selectedIds: number[] = [];
   private usedEmojis: string[] = [];
   private done = false;
@@ -120,7 +120,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   private startPuzzle(): void {
-    this.puzzle = generateWordPuzzle(this.rng, this.index, 'es', this.usedEmojis);
+    this.puzzle = generateWordPuzzle(this.rng, this.index, 'en', this.usedEmojis);
     this.usedEmojis.push(this.puzzle.emoji);
     this.selectedIds = [];
     this.mistakes = 0;
@@ -139,17 +139,18 @@ export class WordsStation3D implements WorldGameStation {
       worldWidth: 1.9,
     });
     this.pictureSprite.position.set(0, 1.85, -1.35);
+    this.pictureSprite.userData.speakWord = true;
     this.group.add(this.pictureSprite);
 
     this.rebuildSlots();
     this.rebuildTiles();
-    speakEnglish(wordClue(this.puzzle, 'en'), { mode: 'event', role: 'event' });
+    speakEnglish(`${this.puzzle.answer.en}. ${wordClue(this.puzzle, 'en')}`, { mode: 'event', role: 'event' });
     this.renderHud();
   }
 
   private rebuildSlots(): void {
     clearGroup(this.slotsGroup);
-    const len = wordLetterCount(this.puzzle, 'es');
+    const len = wordLetterCount(this.puzzle, 'en');
     const spacing = Math.min(1.3, 8.2 / Math.max(1, len));
     for (let i = 0; i < len; i++) {
       const ch = this.selectedIds[i] !== undefined
@@ -210,7 +211,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   private pickTile(id: number): void {
-    const maxLen = wordLetterCount(this.puzzle, 'es');
+    const maxLen = wordLetterCount(this.puzzle, 'en');
     if (this.selectedIds.includes(id) || this.selectedIds.length >= maxLen) return;
     this.selectedIds.push(id);
     playSfx('pop');
@@ -234,11 +235,13 @@ export class WordsStation3D implements WorldGameStation {
   private check(): void {
     if (this.done || !this.ctx) return;
     const attempt = selectedWord(this.puzzle, this.selectedIds);
-    if (isWordSolved(this.puzzle, this.selectedIds, 'es')) {
+    if (isWordSolved(this.puzzle, this.selectedIds, 'en')) {
       playSfx('levelUp');
       const badge = this.puzzle.emoji;
+      const solvedEn = this.puzzle.answer.en;
+      const solvedEs = this.puzzle.answer.es;
       this.earned.push(badge);
-      speakEnglish(this.puzzle.answer.en, { mode: 'event', role: 'event' });
+      speakEnglish(solvedEn, { mode: 'event', role: 'event' });
       awardStationReward(this.ctx, (p) => {
         p.words.solved += 1;
         if (!p.words.badges.includes(badge)) p.words.badges.push(badge);
@@ -249,13 +252,13 @@ export class WordsStation3D implements WorldGameStation {
         finishStationRound(this.ctx);
       } else {
         this.startPuzzle();
-        this.message = `🎉 ¡Genial! Siguiente palabra.`;
+        this.message = `🎉 ¡Genial! «${solvedEn}» = ${solvedEs}. Siguiente palabra.`;
       }
     } else {
       this.mistakes += 1;
       playSfx('oops');
       const fb = wordMistake(attempt || '?', this.rng);
-      const advice = diagnoseWordMistake(this.puzzle, attempt, 'es');
+      const advice = diagnoseWordMistake(this.puzzle, attempt, 'en');
       this.message = fb.es;
       speakEnglish(this.mistakes >= 2 ? advice.hint : fb.en, { mode: 'event', role: 'event' });
     }
@@ -277,7 +280,7 @@ export class WordsStation3D implements WorldGameStation {
         endCard: {
           title: '🦉 ¡Taller de palabras completo!',
           art: h('p', { class: 'big-emoji' }, this.earned.join(' ')),
-          body: `¡Escribiste ${WORD_ROUND_LENGTH} palabras mágicas!`,
+          body: `¡Escribiste ${WORD_ROUND_LENGTH} palabras en inglés!`,
           againLabel: 'Más palabras',
           againVoice: 'More words',
           onAgain: () => {
@@ -294,7 +297,7 @@ export class WordsStation3D implements WorldGameStation {
     }
 
     const attempt = selectedWord(this.puzzle, this.selectedIds).toUpperCase();
-    const len = wordLetterCount(this.puzzle, 'es');
+    const len = wordLetterCount(this.puzzle, 'en');
     renderStationHud(ctx.hudRoot, {
       title: '🔤 Torre del Búho',
       noun: 'Palabra',
@@ -307,11 +310,16 @@ export class WordsStation3D implements WorldGameStation {
         name: 'Berta el búho',
         englishName: 'Berta the owl',
         text: `${this.puzzle.emoji} ${wordClue(this.puzzle, 'es')}`,
-        englishText: wordClue(this.puzzle, 'en'),
-        extra: h('p', { class: 'st-hud__chip' }, `${attempt.padEnd(len, '_').split('').join(' ')} (${this.puzzle.answer.en})`),
+        englishText: `${this.puzzle.answer.en}. ${wordClue(this.puzzle, 'en')}`,
+        extra: h('p', { class: 'st-hud__chip' }, `${attempt.padEnd(len, '_').split('').join(' ')} · 🇪🇸 ${this.puzzle.answer.es}`),
       },
       message: this.message,
       actions: [
+        Button('🔊 Escuchar', {
+          variant: 'secondary',
+          ariaLabel: `Escuchar la palabra en inglés`,
+          onClick: () => speakEnglish(this.puzzle.answer.en, { mode: 'click' }),
+        }),
         ...this.puzzle.tiles.map((t) => Button(t.letter.toUpperCase(), {
           variant: 'ghost',
           disabled: this.selectedIds.includes(t.id),
@@ -326,6 +334,9 @@ export class WordsStation3D implements WorldGameStation {
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (!this.active || this.done) return null;
+    if (this.pictureSprite && raycaster.intersectObject(this.pictureSprite, false).length > 0) {
+      return `🔊 Escuchar (${this.puzzle.answer.es})`;
+    }
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return null;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');
@@ -335,6 +346,11 @@ export class WordsStation3D implements WorldGameStation {
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     if (!this.active || this.done) return false;
+    if (this.pictureSprite && raycaster.intersectObject(this.pictureSprite, false).length > 0) {
+      playSfx('pop');
+      speakEnglish(this.puzzle.answer.en, { mode: 'click' });
+      return true;
+    }
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return false;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');

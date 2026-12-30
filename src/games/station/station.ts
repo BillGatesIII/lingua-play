@@ -12,7 +12,7 @@ import { renderKeepingFocus } from '../../ui/focus';
 import { CharacterBubble, EndCard, GameHeader, StatusBanner } from '../../ui/gameShell';
 import {
   DESTINATIONS, TRAINS_PER_ROUND, TRAVELLERS, checkClock, dragHourHand, dragMinuteHand,
-  generateTrain, pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText,
+  generateTrain, pickClockHand, pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText,
   toDestinationEs, trainSpeech, type ClockTime, type TrainChallenge,
 } from './logic';
 
@@ -281,18 +281,12 @@ export const stationPage: Page = (ctx) => {
     };
 
     const pickHand = (e: PointerEvent, pt: { x: number; y: number }): HandKind => {
-      const hTipX = Number(hourKnob.getAttribute('cx'));
-      const hTipY = Number(hourKnob.getAttribute('cy'));
-      const mTipX = Number(minKnob.getAttribute('cx'));
-      const mTipY = Number(minKnob.getAttribute('cy'));
-      const distHour = Math.hypot(pt.x - hTipX, pt.y - hTipY);
-      const distMin = Math.hypot(pt.x - mTipX, pt.y - mTipY);
-      if (distHour <= 16 && distHour <= distMin) return 'hour';
-      if (distMin <= 16 && distMin < distHour) return 'minute';
+      const picked = pickClockHand(pt.x - cx, pt.y - cy, clock, hourLen, minLen);
+      if (picked.nearHand) return picked.hand;
       const targetEl = e.target as Element | null;
       const direct = targetEl?.closest?.('[data-hand]')?.getAttribute('data-hand');
       if (direct === 'hour' || direct === 'minute') return direct;
-      return distHour < distMin ? 'hour' : 'minute';
+      return picked.hand;
     };
 
     const applyPointerAngle = (hand: HandKind, pt: { x: number; y: number }) => {

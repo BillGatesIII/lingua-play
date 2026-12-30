@@ -626,4 +626,51 @@ describe('voice & speech bubble', () => {
       delete (window as unknown as Record<string, unknown>).speechSynthesis;
     }
   });
+
+  it('invokes onDone after speech finishes, immediately when muted, and cancels cleanly on stopSpeech', () => {
+    const utterances: { onend: (() => void) | null }[] = [];
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) { this.text = t; }
+    }
+    const synth = {
+      speaking: false,
+      pending: false,
+      speak: vi.fn((u: MockUtterance) => { utterances.push(u); }),
+      cancel: vi.fn(),
+      getVoices: () => [],
+    };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const done1 = vi.fn();
+      speakEnglish('Listen and repeat!', { mode: 'event', role: 'event', onDone: done1 });
+      expect(done1).not.toHaveBeenCalled();
+      utterances[0].onend?.();
+      expect(done1).toHaveBeenCalledTimes(1);
+
+      // Cancelled via stopSpeech does not fire stale onDone
+      const done2 = vi.fn();
+      speakEnglish('Play it backwards!', { mode: 'event', role: 'event', onDone: done2 });
+      stopSpeech();
+      utterances[1].onend?.();
+      vi.advanceTimersByTime(15_000);
+      expect(done2).not.toHaveBeenCalled();
+
+      // Muted fires onDone immediately
+      updateProgress((p) => { p.settings.sound = false; });
+      const done3 = vi.fn();
+      speakEnglish('Listen now!', { mode: 'event', role: 'event', onDone: done3 });
+      expect(done3).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
+    }
+  });
 });

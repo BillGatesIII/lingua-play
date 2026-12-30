@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { playSfx } from '../../shared/sfx';
 import { getRailwayPoints, getTerrainHeight, LANDMARK_PADS, type CollisionWorld } from '../engine/terrain';
 import { addInkOutline, createBlobShadow, createSignSprite, INK_COLOR, toonMat } from '../engine/toonMaterials';
 
@@ -87,6 +88,10 @@ export class LivingIsland {
   private trainT = 0.02;
   private trainSpeed = 0.024;
   private trainMode: 'loop' | 'docking' | 'parked' | 'departing' = 'loop';
+  private readonly trainCurveLength: number;
+  private trainBrakeFactor = 1;
+  private trainWaitingForPlayer = false;
+  private trainTootCooldown = 0;
   private smokeTimer = 0;
   private readonly smokePuffs: PuffParticle[] = [];
   private readonly butterflies: { mesh: THREE.Group; base: THREE.Vector3; phase: number }[] = [];
@@ -95,12 +100,20 @@ export class LivingIsland {
   private readonly collisions?: CollisionWorld;
   private readonly trainPt = new THREE.Vector3();
   private readonly trainTan = new THREE.Vector3();
+  private readonly trainSamplePt = new THREE.Vector3();
+  private readonly trainBodyCircles = [
+    { x: 0, z: 0, y: 0, radius: 1.25 },
+    { x: 0, z: 0, y: 0, radius: 1.15 },
+    { x: 0, z: 0, y: 0, radius: 1.15 },
+  ];
 
   constructor(collisions?: CollisionWorld) {
     this.collisions = collisions;
     // 1. Scenic looping miniature railway track from shared terrain corridor
     const pts = getRailwayPoints();
     this.trainCurve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.45);
+    this.trainCurveLength = Math.max(1, this.trainCurve.getLength());
+    this.syncTrainTransform();
 
     // Two parallel steel rails offset +/- 0.42 perpendicular to curve tangent
     const railSamples = 144;
@@ -309,8 +322,102 @@ export class LivingIsland {
     this.trainSpeed = 0.024;
   }
 
-  update(dt: number, elapsed: number, playerPos: THREE.Vector3, reducedMotion = false): void {
-    // Move train along curve
+  /** True when the train is politely waiting for the player to clear the rails ahead. */
+  isTrainWaitingForPlayer(): boolean {
+    return this.trainWaitingForPlayer;
+  }
+
+  private syncTrainTransform(): void {
+    this.trainCurve.getPointAt(this.trainT, this.trainPt);
+    this.trainCurve.getTangentAt(this.trainT, this.trainTan);
+    this.trainGroup.position.copy(this.trainPt);
+    this.trainGroup.lookAt(
+      this.trainPt.x + this.trainTan.x,
+      this.trainPt.y + this.trainTan.y,
+      this.trainPt.z + this.trainTan.z,
+    );
+    const offsets = [0, -2.85, -5.2];
+    for (let i = 0; i < offsets.length; i++) {
+      const c = this.trainBodyCircles[i];
+      c.x = this.trainPt.x + this.trainTan.x * offsets[i];
+      c.z = this.trainPt.z + this.trainTan.z * offsets[i];
+      c.y = this.trainPt.y;
+    }
+  }
+
+  private isPlayerBlockingTrack(playerPos: THREE.Vector3): boolean {
+    const lookAheadDists = [1.4, 2.8, 4.2, 5.6];
+    for (const dist of lookAheadDists) {
+      const sampleT = (this.trainT + dist / this.trainCurveLength) % 1;
+      this.trainCurve.getPointAt(sampleT, this.trainSamplePt);
+      if (playerPos.y > this.trainSamplePt.y + 2.15) continue;
+      const d = Math.hypot(playerPos.x - this.trainSamplePt.x, playerPos.z - this.trainSamplePt.z);
+      if (d < 1.95) return true;
+    }
+    return false;
+  }
+
+  /** Gently keeps the player from walking through the locomotive or carriages while rails remain freely crossable. */
+  resolvePlayerTrainCollision(
+    x: number,
+    z: number,
+    y: number,
+    playerRadius = 0.72,
+  ): { x: number; z: number; collided: boolean } {
+    let nx = x;
+    let nz = z;
+    let collided = false;
+    for (const c of this.trainBodyCircles) {
+      if (y > c.y + 1.95) continue;
+      const dx = nx - c.x;
+      const dz = nz - c.z;
+      const minDist = c.radius + playerRadius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.001) {
+          nx = c.x + (dx / dist) * minDist;
+          nz = c.z + (dz / dist) * minDist;
+        } else {
+          // Push sideways off the track if somehow right on top of the center
+          nx = c.x - this.trainTan.z * minDist;
+          nz = c.z + this.trainTan.x * minDist;
+        }
+        collided = true;
+      }
+    }
+    return { x: nx, z: nz, collided };
+  }
+
+  update(
+    dt: number,
+    elapsed: number,
+    playerPos: THREE.Vector3,
+    reducedMotion = false,
+    checkPlayerSafety = true,
+  ): void {
+    // Move train along curve, politely braking if the player is standing on the rails ahead
+    if (this.trainTootCooldown > 0) {
+      this.trainTootCooldown = Math.max(0, this.trainTootCooldown - dt);
+    }
+
+    const playerAhead = checkPlayerSafety
+      && (this.trainMode === 'loop' || this.trainMode === 'departing')
+      && this.isPlayerBlockingTrack(playerPos);
+
+    if (playerAhead) {
+      if (!this.trainWaitingForPlayer && this.trainTootCooldown <= 0) {
+        playSfx('toot');
+        this.trainTootCooldown = 3.5;
+        this.smokeTimer = 0;
+      }
+      this.trainWaitingForPlayer = true;
+      this.trainBrakeFactor = Math.max(0, this.trainBrakeFactor - dt * 6.5);
+    } else {
+      this.trainWaitingForPlayer = false;
+      this.trainBrakeFactor = Math.min(1, this.trainBrakeFactor + dt * 2.4);
+    }
+
     const trainDt = reducedMotion ? 0 : dt;
     if (this.trainMode === 'docking') {
       if (reducedMotion) {
@@ -327,23 +434,18 @@ export class LivingIsland {
         }
       }
     } else if (this.trainMode === 'departing') {
-      this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
-      this.trainSpeed = Math.max(0.024, this.trainSpeed - 0.01 * dt);
+      this.trainT = (this.trainT + this.trainSpeed * this.trainBrakeFactor * trainDt) % 1;
+      if (!playerAhead) {
+        this.trainSpeed = Math.max(0.024, this.trainSpeed - 0.01 * dt);
+      }
       if (this.trainT > 0.16 && this.trainT < 0.25) {
         this.trainMode = 'docking';
       }
     } else if (this.trainMode === 'loop') {
-      this.trainT = (this.trainT + this.trainSpeed * trainDt) % 1;
+      this.trainT = (this.trainT + this.trainSpeed * this.trainBrakeFactor * trainDt) % 1;
     }
 
-    this.trainCurve.getPointAt(this.trainT, this.trainPt);
-    this.trainCurve.getTangentAt(this.trainT, this.trainTan);
-    this.trainGroup.position.copy(this.trainPt);
-    this.trainGroup.lookAt(
-      this.trainPt.x + this.trainTan.x,
-      this.trainPt.y + this.trainTan.y,
-      this.trainPt.z + this.trainTan.z,
-    );
+    this.syncTrainTransform();
 
     // Rising toon smoke puffs (reusing fixed pool)
     if (!reducedMotion) {

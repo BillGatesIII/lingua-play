@@ -352,7 +352,6 @@ export class MosaicStation3D implements WorldGameStation {
     if (this.done || !this.selectedPieceId) return;
     this.rotation = nextRotation(this.rotation);
     playSfx('tick');
-    speakEnglish('Rotate!', { mode: 'click' });
     this.rebuildTray();
     this.rebuildGhost();
     this.renderHud();

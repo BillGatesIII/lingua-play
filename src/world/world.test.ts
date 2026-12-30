@@ -4,6 +4,7 @@ import { InputController } from './engine/inputController';
 import { isWebGLAvailable } from './engine/sceneManager';
 import { resetWebGLCacheForTest } from './engine/webgl';
 import { CollisionWorld, getTerrainHeight, LANDMARK_PADS } from './engine/terrain';
+import { LivingIsland } from './entities/livingIsland';
 import { worldPage } from './worldPage';
 
 describe('Isla Lingua 3D world', () => {
@@ -116,5 +117,34 @@ describe('Isla Lingua 3D world', () => {
     world.addCircle(5, 5, 2);
     const pushed = world.resolveMovement(5.2, 5, 0.7);
     expect(Math.hypot(pushed.x - 5, pushed.z - 5)).toBeGreaterThanOrEqual(2.69);
+  });
+
+  it('brakes the island train when the player stands on the rails ahead and prevents walking through carriages', () => {
+    const living = new LivingIsland();
+    const curveLen = living.trainCurve.getLength();
+    const aheadT = (0.02 + 3.2 / curveLen) % 1;
+    const playerOnTrack = living.trainCurve.getPointAt(aheadT);
+
+    // Step several frames with player standing on the rails right in front of the locomotive
+    for (let i = 0; i < 15; i++) {
+      living.update(0.05, i * 0.05, playerOnTrack, false, true);
+    }
+    expect(living.isTrainWaitingForPlayer()).toBe(true);
+    const stoppedPos = living.trainGroup.position.clone();
+    living.update(0.1, 1.0, playerOnTrack, false, true);
+    expect(living.trainGroup.position.distanceTo(stoppedPos)).toBeLessThan(0.01);
+
+    // Walking into the locomotive side pushes player gently outside the train body
+    const pushed = living.resolvePlayerTrainCollision(stoppedPos.x + 0.3, stoppedPos.z, stoppedPos.y);
+    expect(pushed.collided).toBe(true);
+    expect(Math.hypot(pushed.x - stoppedPos.x, pushed.z - stoppedPos.z)).toBeGreaterThanOrEqual(1.95);
+
+    // Once player steps away from the rails, the train resumes moving smoothly
+    const farPlayer = new THREE.Vector3(0, 2.2, 0);
+    for (let i = 0; i < 10; i++) {
+      living.update(0.1, 2 + i * 0.1, farPlayer, false, true);
+    }
+    expect(living.isTrainWaitingForPlayer()).toBe(false);
+    expect(living.trainGroup.position.distanceTo(stoppedPos)).toBeGreaterThan(0.5);
   });
 });

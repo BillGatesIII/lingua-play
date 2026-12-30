@@ -10,7 +10,8 @@ export type SfxKind =
   | 'bonk'
   | 'oops'
   | 'surprise'
-  | 'levelUp';
+  | 'levelUp'
+  | 'toot';
 
 const MAX_PENDING_SFX_MS = 350;
 
@@ -185,6 +186,11 @@ function stepsForKind(kind: SfxKind): ToneStep[] {
         { delay: 0.16, freqStart: 783.99, duration: 0.09, gain: 0.08, type: 'triangle' },
         { delay: 0.24, freqStart: 880, duration: 0.1, gain: 0.08, type: 'triangle' },
         { delay: 0.33, freqStart: 1046.5, duration: 0.25, gain: 0.1, type: 'sine' },
+      ];
+    case 'toot':
+      return [
+        { delay: 0, freqStart: 587.33, duration: 0.11, gain: 0.075, type: 'triangle' },
+        { delay: 0.14, freqStart: 783.99, duration: 0.18, gain: 0.08, type: 'triangle' },
       ];
   }
 }

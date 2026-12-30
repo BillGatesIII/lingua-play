@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DynamicQuest } from '../quests/questTypes';
 import { createAvatarDrawer } from './avatarModal';
+import { createMapModal, MAP_DESTINATIONS } from './mapModal';
 import { WorldHud } from './worldHud';
 
 function makeCallbacks() {
@@ -277,5 +278,55 @@ describe('createAvatarDrawer', () => {
     } finally {
       window.matchMedia = origMatchMedia;
     }
+  });
+
+  it('renders wardrobe spin buttons with non-selectable SVG icons and rotates on repeated clicks', () => {
+    const onSpin = vi.fn();
+    const shell = createAvatarDrawer({
+      onChange: vi.fn(),
+      onSpin,
+      onClose: vi.fn(),
+    });
+    const spinBtns = shell.querySelectorAll<HTMLButtonElement>('.wd-spin-btn');
+    expect(spinBtns.length).toBe(2);
+    for (const btn of spinBtns) {
+      expect(btn.querySelector('svg.wd-spin-icon')).not.toBeNull();
+      expect(btn.textContent).toBe('');
+      expect(btn.getAttribute('draggable')).toBe('false');
+      const selEv = new Event('selectstart', { cancelable: true });
+      btn.dispatchEvent(selEv);
+      expect(selEv.defaultPrevented).toBe(true);
+    }
+    spinBtns[0].click();
+    spinBtns[1].click();
+    expect(onSpin).toHaveBeenNthCalledWith(1, -0.65);
+    expect(onSpin).toHaveBeenNthCalledWith(2, 0.65);
+    shell.dispose();
+  });
+});
+
+describe('createMapModal', () => {
+  it('makes both map pins and list items walk directly without Ir/Viajar buttons', () => {
+    const onWalkTo = vi.fn();
+    const onClose = vi.fn();
+    const modal = createMapModal({
+      playerX: 0,
+      playerZ: 6,
+      activeQuest: null,
+      onWalkTo,
+      onClose,
+    });
+    document.body.append(modal);
+
+    expect(modal.textContent).not.toContain('Viajar');
+    const rows = modal.querySelectorAll<HTMLButtonElement>('button.wm-row');
+    expect(rows.length).toBe(MAP_DESTINATIONS.length);
+    const pins = modal.querySelectorAll<HTMLButtonElement>('button.wm-pin');
+    expect(pins.length).toBe(MAP_DESTINATIONS.length);
+
+    rows[2].click();
+    pins[4].click();
+    expect(onWalkTo).toHaveBeenNthCalledWith(1, MAP_DESTINATIONS[2].id);
+    expect(onWalkTo).toHaveBeenNthCalledWith(2, MAP_DESTINATIONS[4].id);
   });
 });

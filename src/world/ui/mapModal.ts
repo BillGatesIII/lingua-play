@@ -32,7 +32,6 @@ export interface MapModalOptions {
   playerZ: number;
   activeQuest: DynamicQuest | null;
   onWalkTo(id: LandmarkId): void;
-  onTeleportTo(id: LandmarkId): void;
   onClose(): void;
 }
 
@@ -66,7 +65,7 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
       class: 'wm-pin',
       style: `left:${left}%;top:${top}%`,
       title: `${d.label} — ${d.sub}`,
-      onclick: () => opts.onTeleportTo(d.id),
+      onclick: () => opts.onWalkTo(d.id),
     },
     h('span', { class: 'wm-pin__emoji' }, d.emoji),
     h('span', { class: 'wm-pin__name' }, d.label.split(' ')[0]));
@@ -90,11 +89,14 @@ export function createMapModal(opts: MapModalOptions): HTMLElement {
       ...pins,
       playerDot),
     h('div', { class: 'wm-list' },
-      ...MAP_DESTINATIONS.map((d) => h('div', { class: 'wm-row' },
-        h('span', { class: 'wm-row__title' }, `${d.emoji} ${d.label}`),
-        h('div', { class: 'wm-row__btns' },
-          Button('🚶 Ir', { variant: 'ghost', className: 'btn--mini', onClick: () => opts.onWalkTo(d.id) }),
-          Button('✨ Viajar', { variant: 'primary', className: 'btn--mini', onClick: () => opts.onTeleportTo(d.id) }))))));
+      ...MAP_DESTINATIONS.map((d) => h('button', {
+        type: 'button',
+        class: 'wm-row',
+        title: `${d.label} — ${d.sub}`,
+        onclick: () => opts.onWalkTo(d.id),
+      },
+      h('span', { class: 'wm-row__title' }, `${d.emoji} ${d.label}`),
+      h('span', { class: 'wm-row__sub' }, d.sub)))));
 
   const backdrop = h('div', {
     class: 'world-modal-backdrop',

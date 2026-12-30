@@ -24,6 +24,8 @@ export interface SpeakOptions {
   coalesceKey?: string;
   /** Custom coalesce settle delay in ms (defaults to 420ms). */
   coalesceMs?: number;
+  /** Optional callback invoked once spoken TTS finishes (or immediately if audio does not play). */
+  onDone?: () => void;
 }
 
 export interface HoverVoiceOptions {
@@ -57,6 +59,7 @@ let currentUtteranceId = 0;
 let activePriorityUtteranceId: number | null = null;
 let activePriorityUtteranceAt = 0;
 let priorityBubbleActive = false;
+let cancelActiveOnDone: (() => void) | null = null;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let hookedSynth: SpeechSynthesis | null = null;
 
@@ -241,6 +244,8 @@ export function hideBubble(): void {
 export function stopSpeech(): void {
   cancelPendingHover();
   cancelPendingCoalesce();
+  cancelActiveOnDone?.();
+  cancelActiveOnDone = null;
   lastSpokenText = '';
   lastSpokenAt = 0;
   lastPriorityAt = 0;
@@ -278,10 +283,15 @@ function speakUtterance(
   role: VoiceRole,
   topic: string,
   fallbackBubble?: FallbackBubble,
+  onDone?: () => void,
 ): void {
   if (!spoken || !canSpeakWithSynth()) {
+    onDone?.();
     return;
   }
+
+  cancelActiveOnDone?.();
+  cancelActiveOnDone = null;
 
   if (mode !== 'hover') {
     recordSpoken(topic, mode, Date.now(), role);
@@ -291,6 +301,28 @@ function speakUtterance(
   const id = ++currentUtteranceId;
   activePriorityUtteranceId = mode === 'hover' ? null : id;
   activePriorityUtteranceAt = mode === 'hover' ? 0 : Date.now();
+
+  let doneCalled = false;
+  let safetyTimer: number | null = null;
+  const finish = (invoke: boolean) => {
+    if (doneCalled) return;
+    doneCalled = true;
+    if (safetyTimer !== null) {
+      window.clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    if (cancelActiveOnDone === cancel) cancelActiveOnDone = null;
+    if (invoke) onDone?.();
+  };
+  const cancel = () => finish(false);
+  if (onDone) {
+    cancelActiveOnDone = cancel;
+    const maxWaitMs = Math.min(14_000, Math.max(3500, spoken.length * 145));
+    safetyTimer = window.setTimeout(() => {
+      if (id === currentUtteranceId) finish(true);
+    }, maxWaitMs);
+  }
+
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(spoken);
@@ -321,6 +353,7 @@ function speakUtterance(
     utterance.onend = () => {
       markSpoken();
       clearPriority();
+      if (id === currentUtteranceId) finish(true);
     };
     utterance.onerror = () => {
       clearPriority();
@@ -331,6 +364,7 @@ function speakUtterance(
           priorityBubbleActive = true;
         }
       }
+      if (id === currentUtteranceId) finish(true);
     };
 
     window.speechSynthesis.speak(utterance);
@@ -341,6 +375,7 @@ function speakUtterance(
       showBubble(fallbackBubble.display, fallbackBubble.anchorRect, fallbackBubble.durationMs);
       priorityBubbleActive = true;
     }
+    finish(true);
   }
 }
 
@@ -350,13 +385,22 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
   const wantBubble = opts.showBubble !== false;
   const spoken = cleanSpeechText(text);
   const display = cleanSpeechText(opts.displayText ?? text) || text.trim();
-  if (!spoken && !display) return;
+  if (!spoken && !display) {
+    opts.onDone?.();
+    return;
+  }
   const topic = opts.topic ?? spoken;
 
   const now = Date.now();
   if (mode === 'hover') {
-    if (spoken === lastSpokenText && now - lastSpokenAt < SAME_TEXT_COOLDOWN_MS) return;
-    if (now - lastPriorityAt < PRIORITY_GRACE_MS || isPrioritySpeechActive()) return;
+    if (spoken === lastSpokenText && now - lastSpokenAt < SAME_TEXT_COOLDOWN_MS) {
+      opts.onDone?.();
+      return;
+    }
+    if (now - lastPriorityAt < PRIORITY_GRACE_MS || isPrioritySpeechActive()) {
+      opts.onDone?.();
+      return;
+    }
   }
 
   let anchorRect: DOMRect | null = null;
@@ -373,7 +417,10 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
 
     const shouldSpeak = Boolean(spoken) && decision.speakAudio && canSpeakWithSynth();
     const shouldShowBubble = wantBubble && !shouldSpeak && decision.showBubble;
-    if (!shouldShowBubble && !shouldSpeak) return;
+    if (!shouldShowBubble && !shouldSpeak) {
+      opts.onDone?.();
+      return;
+    }
 
     if (mode !== 'hover') {
       cancelPendingHover();
@@ -386,7 +433,7 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
 
     if (shouldSpeak) {
       const fallback = wantBubble ? { display, anchorRect, durationMs: fallbackMs } : undefined;
-      speakUtterance(spoken, mode, role, topic, fallback);
+      speakUtterance(spoken, mode, role, topic, fallback, opts.onDone);
       return;
     }
 
@@ -395,6 +442,7 @@ export function speakEnglish(text: string, opts: SpeakOptions = {}): void {
     }
     showBubble(display, anchorRect, fallbackMs);
     priorityBubbleActive = mode !== 'hover';
+    opts.onDone?.();
   };
 
   if (opts.coalesceKey && mode !== 'hover') {

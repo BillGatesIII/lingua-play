@@ -110,6 +110,65 @@ export function dragHourHand(clock: ClockTime, angleDeg: number): ClockTime {
   return { hour, minute: clock.minute };
 }
 
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
+}
+
+/**
+ * Picks which clock hand a pointer/touch at `(dx, dy)` relative to clock center (+x right, +y down)
+ * intended to grab, using forgiving tip-knob and segment distances with inner/outer tie-breaking
+ * when hands overlap (such as 12:00).
+ */
+export function pickClockHand(
+  dx: number,
+  dy: number,
+  clock: ClockTime,
+  hourLen: number,
+  minuteLen: number,
+): { hand: 'hour' | 'minute'; nearHand: boolean } {
+  const minRad = (clock.minute * 6 - 90) * (Math.PI / 180);
+  const hourRad = (((clock.hour % 12) + clock.minute / 60) * 30 - 90) * (Math.PI / 180);
+  const hx = Math.cos(hourRad) * hourLen;
+  const hy = Math.sin(hourRad) * hourLen;
+  const mx = Math.cos(minRad) * minuteLen;
+  const my = Math.sin(minRad) * minuteLen;
+
+  const distHourTip = Math.hypot(dx - hx, dy - hy);
+  const distMinTip = Math.hypot(dx - mx, dy - my);
+  const distHourSeg = pointToSegmentDist(dx, dy, 0, 0, hx, hy);
+  const distMinSeg = pointToSegmentDist(dx, dy, 0, 0, mx, my);
+
+  const tipRadius = minuteLen * 0.36;
+  const segNearRadius = minuteLen * 0.36;
+
+  let hand: 'hour' | 'minute';
+  if (distHourTip <= tipRadius || distMinTip <= tipRadius) {
+    hand = distHourTip <= distMinTip + minuteLen * 0.04 ? 'hour' : 'minute';
+  } else if (Math.abs(distHourSeg - distMinSeg) < minuteLen * 0.08) {
+    const r = Math.hypot(dx, dy);
+    hand = r <= (hourLen + minuteLen) * 0.5 ? 'hour' : 'minute';
+  } else {
+    hand = distHourSeg < distMinSeg ? 'hour' : 'minute';
+  }
+
+  const nearHand = hand === 'hour'
+    ? distHourSeg <= segNearRadius || distHourTip <= tipRadius
+    : distMinSeg <= segNearRadius || distMinTip <= tipRadius;
+  return { hand, nearHand };
+}
+
 const ES_HOURS = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce'];
 const EN_HOURS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const MIN_WORDS_ES: Record<number, string> = {
