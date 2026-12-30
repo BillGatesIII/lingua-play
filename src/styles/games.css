@@ -357,6 +357,7 @@
 .letter-tile { min-width: 3.5rem; min-height: 3.5rem; padding: var(--space-1); font-size: var(--text-xl); }
 .letter-tile--selected { background: var(--sun); color: var(--ink); }
 .letter-slot { min-width: 3.5rem; min-height: 3.5rem; display: grid; place-items: center; border: 3px dashed var(--ink); border-radius: var(--radius-md); font-size: var(--text-xl); font-weight: 900; background: rgb(255 255 255 / 0.6); }
+.letter-slot--gap { min-width: 1rem; width: 1rem; border: 0; background: transparent; pointer-events: none; }
 
 /* Bloom Garden world */
 .world--garden { background: linear-gradient(180deg, #d9f6c8, #a6dc91); }
@@ -648,7 +649,7 @@
 
   /* Words & Garden */
   .word-picture-btn { font-size: 3.5rem; }
-  .letter-tile, .letter-slot { min-width: 3rem; min-height: 3rem; }
+  .letter-tile, .letter-slot:not(.letter-slot--gap) { min-width: 3rem; min-height: 3rem; }
   .flower-sequence { margin: var(--space-2) 0; gap: var(--space-2); }
   .flower-pot { min-width: 4.5rem; min-height: 5rem; }
 }

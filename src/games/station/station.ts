@@ -12,7 +12,7 @@ import { renderKeepingFocus } from '../../ui/focus';
 import { CharacterBubble, EndCard, GameHeader, StatusBanner } from '../../ui/gameShell';
 import {
   DESTINATIONS, TRAINS_PER_ROUND, TRAVELLERS, checkClock, dragHourHand, dragMinuteHand,
-  generateTrain, pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText,
+  generateTrain, pickClockHand, pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText,
   toDestinationEs, trainSpeech, type ClockTime, type TrainChallenge,
 } from './logic';
 
@@ -280,20 +280,8 @@ export const stationPage: Page = (ctx) => {
       };
     };
 
-    const pickHand = (e: PointerEvent, pt: { x: number; y: number }): HandKind => {
-      const hTipX = Number(hourKnob.getAttribute('cx'));
-      const hTipY = Number(hourKnob.getAttribute('cy'));
-      const mTipX = Number(minKnob.getAttribute('cx'));
-      const mTipY = Number(minKnob.getAttribute('cy'));
-      const distHour = Math.hypot(pt.x - hTipX, pt.y - hTipY);
-      const distMin = Math.hypot(pt.x - mTipX, pt.y - mTipY);
-      if (distHour <= 16 && distHour <= distMin) return 'hour';
-      if (distMin <= 16 && distMin < distHour) return 'minute';
-      const targetEl = e.target as Element | null;
-      const direct = targetEl?.closest?.('[data-hand]')?.getAttribute('data-hand');
-      if (direct === 'hour' || direct === 'minute') return direct;
-      return distHour < distMin ? 'hour' : 'minute';
-    };
+    const pickHand = (pt: { x: number; y: number }) =>
+      pickClockHand(pt.x - cx, pt.y - cy, clock, hourLen, minLen);
 
     const applyPointerAngle = (hand: HandKind, pt: { x: number; y: number }) => {
       const dx = pt.x - cx;
@@ -322,7 +310,8 @@ export const stationPage: Page = (ctx) => {
       e.preventDefault();
       cancelPendingHover();
       const pt = pointerToSvg(e);
-      dragging = pickHand(e, pt);
+      const picked = pickHand(pt);
+      dragging = picked.hand;
       activePointerId = e.pointerId;
       movedDuringDrag = false;
       pointerDownHadButtons = e.buttons !== 0;
@@ -334,7 +323,9 @@ export const stationPage: Page = (ctx) => {
       } catch {
         /* ignore in jsdom */
       }
-      applyPointerAngle(dragging, pt);
+      if (!picked.nearHand) {
+        applyPointerAngle(dragging, pt);
+      }
     });
 
     clockSvg.addEventListener('pointermove', (e: PointerEvent) => {

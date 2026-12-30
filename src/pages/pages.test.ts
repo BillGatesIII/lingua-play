@@ -93,6 +93,9 @@ describe('pages smoke & Spanish UI rendering', () => {
     document.body.append(root);
     const cleanup = wordsPage({ root, refresh: () => {} });
 
+    expect(root.textContent).toContain('🇪🇸');
+    expect(root.textContent).toContain('inglés');
+
     const emptySlots = () => root.querySelectorAll('.letter-slot--empty').length;
     while (emptySlots() > 0) {
       const tile = root.querySelector<HTMLButtonElement>('.letter-rack .letter-tile:not(:disabled)');

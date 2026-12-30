@@ -23,7 +23,7 @@ export interface InputCallbacks {
   /** Return true if active station handled the pointer event. */
   onStationPointerClick(raycaster: THREE.Raycaster): boolean;
   onStationPointerMove(raycaster: THREE.Raycaster): string | null;
-  onStationPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean;
+  onStationPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean;
   onStationPointerCursor?(raycaster: THREE.Raycaster): string | null;
   isStationActive(): boolean;
   isModalOpen(): boolean;
@@ -143,15 +143,12 @@ export class InputController {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
-    this.downX = e.clientX;
-    this.downY = e.clientY;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
-    this.movedDist = 0;
-
     if (e.button === 2) {
+      if (this.rightDragging) return;
       this.rightDragging = true;
       this.rightPointerId = e.pointerId;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
       return;
     }
 
@@ -161,7 +158,13 @@ export class InputController {
       !this.callbacks.isStationActive() &&
       !this.callbacks.isModalOpen()
     ) {
+      if (this.modOrbitDragging || this.activePointerId !== null) return;
       e.preventDefault();
+      this.downX = e.clientX;
+      this.downY = e.clientY;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      this.movedDist = 0;
       this.modOrbitDragging = true;
       this.modOrbitPointerId = e.pointerId;
       this.modOrbitDragged = false;
@@ -171,7 +174,17 @@ export class InputController {
       return;
     }
 
+    if (this.activePointerId !== null || this.modOrbitDragging || this.rightDragging) {
+      return;
+    }
+
+    this.downX = e.clientX;
+    this.downY = e.clientY;
+    this.lastX = e.clientX;
+    this.lastY = e.clientY;
+    this.movedDist = 0;
     this.activePointerId = e.pointerId;
+
     if (this.callbacks.isStationActive() && !this.callbacks.isModalOpen()) {
       this.updateRay(e.clientX, e.clientY);
       if (this.callbacks.onStationPointerDrag(this.raycaster, 'start')) {
@@ -183,6 +196,7 @@ export class InputController {
 
   private onPointerMove = (e: PointerEvent): void => {
     if (this.rightDragging) {
+      if (this.rightPointerId !== null && e.pointerId !== this.rightPointerId) return;
       const dx = e.clientX - this.lastX;
       this.lastX = e.clientX;
       if (!this.callbacks.isStationActive()) {
@@ -220,17 +234,22 @@ export class InputController {
       return;
     }
 
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) {
+      return;
+    }
+
+    if (this.stationDragging) {
+      this.updateRay(e.clientX, e.clientY);
+      this.callbacks.onStationPointerDrag(this.raycaster, 'move');
+      this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+
     this.movedDist += Math.hypot(e.clientX - this.lastX, e.clientY - this.lastY) * 0.25;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
 
     this.updateRay(e.clientX, e.clientY);
-
-    if (this.stationDragging) {
-      this.callbacks.onStationPointerDrag(this.raycaster, 'move');
-      this.canvas.style.cursor = 'grabbing';
-      return;
-    }
 
     if (this.callbacks.isStationActive()) {
       const tip = this.callbacks.onStationPointerMove(this.raycaster);
@@ -369,13 +388,26 @@ export class InputController {
     }
   };
 
+  resetStationDrag(): void {
+    const capId = this.activePointerId;
+    this.activePointerId = null;
+    if (this.stationDragging) {
+      this.stationDragging = false;
+      this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
+    }
+    if (capId !== null) this.safeReleasePointerCapture(capId);
+    this.canvas.style.cursor = 'default';
+  }
+
   private onPointerCancel = (e: PointerEvent): void => {
     if (this.activePointerId !== null && e.pointerId === this.activePointerId) {
       this.activePointerId = null;
       if (this.stationDragging) {
         this.stationDragging = false;
-        this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+        this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
       }
+      this.safeReleasePointerCapture(e.pointerId);
+      this.canvas.style.cursor = 'default';
     }
     if (this.rightPointerId !== null && e.pointerId === this.rightPointerId) {
       this.rightDragging = false;
@@ -400,7 +432,7 @@ export class InputController {
     this.canvas.style.cursor = 'default';
     if (this.stationDragging) {
       this.stationDragging = false;
-      this.callbacks.onStationPointerDrag(this.raycaster, 'end');
+      this.callbacks.onStationPointerDrag(this.raycaster, 'cancel');
     }
   };
 

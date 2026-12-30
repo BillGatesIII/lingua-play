@@ -43,7 +43,7 @@ export class WordsStation3D implements WorldGameStation {
   private ctx: StationContext | null = null;
   private active = false;
   private index = 0;
-  private puzzle: WordPuzzle = generateWordPuzzle(this.rng, 0, 'es');
+  private puzzle: WordPuzzle = generateWordPuzzle(this.rng, 0, 'en');
   private selectedIds: number[] = [];
   private usedEmojis: string[] = [];
   private done = false;
@@ -119,12 +119,24 @@ export class WordsStation3D implements WorldGameStation {
     this.ctx = null;
   }
 
-  private startPuzzle(): void {
-    this.puzzle = generateWordPuzzle(this.rng, this.index, 'es', this.usedEmojis);
+  private formatAttemptDisplay(attempt: string): string {
+    const words = this.puzzle.answer.en.trim().split(/\s+/);
+    let offset = 0;
+    return words
+      .map((w) => {
+        const part = attempt.slice(offset, offset + w.length).padEnd(w.length, '_').split('').join(' ');
+        offset += w.length;
+        return part;
+      })
+      .join('   ·   ');
+  }
+
+  private startPuzzle(initialMessage: string | null = null, solvedWordEn?: string): void {
+    this.puzzle = generateWordPuzzle(this.rng, this.index, 'en', this.usedEmojis);
     this.usedEmojis.push(this.puzzle.emoji);
     this.selectedIds = [];
     this.mistakes = 0;
-    this.message = null;
+    this.message = initialMessage;
 
     if (this.pictureSprite) {
       disposeObjectTree(this.pictureSprite);
@@ -139,17 +151,21 @@ export class WordsStation3D implements WorldGameStation {
       worldWidth: 1.9,
     });
     this.pictureSprite.position.set(0, 1.85, -1.35);
+    this.pictureSprite.userData.speakWord = true;
     this.group.add(this.pictureSprite);
 
     this.rebuildSlots();
     this.rebuildTiles();
-    speakEnglish(wordClue(this.puzzle, 'en'), { mode: 'event', role: 'event' });
+    const introSpeech = solvedWordEn
+      ? `${solvedWordEn}! Next word: ${this.puzzle.answer.en}. ${wordClue(this.puzzle, 'en')}`
+      : `${this.puzzle.answer.en}. ${wordClue(this.puzzle, 'en')}`;
+    speakEnglish(introSpeech, { mode: 'event', role: 'event' });
     this.renderHud();
   }
 
   private rebuildSlots(): void {
     clearGroup(this.slotsGroup);
-    const len = wordLetterCount(this.puzzle, 'es');
+    const len = wordLetterCount(this.puzzle, 'en');
     const spacing = Math.min(1.3, 8.2 / Math.max(1, len));
     for (let i = 0; i < len; i++) {
       const ch = this.selectedIds[i] !== undefined
@@ -172,12 +188,15 @@ export class WordsStation3D implements WorldGameStation {
     this.tileMeshes.clear();
     const tiles = this.puzzle.tiles;
     const perRow = Math.min(6, Math.ceil(tiles.length / 2));
+    const totalRows = Math.ceil(tiles.length / perRow);
+    const zStart = totalRows >= 3 ? 1.95 : 2.2;
+    const zStep = totalRows >= 3 ? 1.18 : 1.35;
     tiles.forEach((tile, idx) => {
       const row = Math.floor(idx / perRow);
       const col = idx % perRow;
       const g = new THREE.Group();
-      const rowCount = row === 0 ? perRow : tiles.length - perRow;
-      g.position.set((col - (rowCount - 1) / 2) * 1.4, 0, 2.2 + row * 1.35);
+      const rowCount = Math.min(perRow, tiles.length - row * perRow);
+      g.position.set((col - (rowCount - 1) / 2) * 1.38, 0, zStart + row * zStep);
 
       const used = this.selectedIds.includes(tile.id);
       const block = new THREE.Mesh(
@@ -210,7 +229,7 @@ export class WordsStation3D implements WorldGameStation {
   }
 
   private pickTile(id: number): void {
-    const maxLen = wordLetterCount(this.puzzle, 'es');
+    const maxLen = wordLetterCount(this.puzzle, 'en');
     if (this.selectedIds.includes(id) || this.selectedIds.length >= maxLen) return;
     this.selectedIds.push(id);
     playSfx('pop');
@@ -233,29 +252,36 @@ export class WordsStation3D implements WorldGameStation {
 
   private check(): void {
     if (this.done || !this.ctx) return;
+    const len = wordLetterCount(this.puzzle, 'en');
+    if (this.selectedIds.length < len) return;
     const attempt = selectedWord(this.puzzle, this.selectedIds);
-    if (isWordSolved(this.puzzle, this.selectedIds, 'es')) {
+    if (isWordSolved(this.puzzle, this.selectedIds, 'en')) {
       playSfx('levelUp');
       const badge = this.puzzle.emoji;
+      const solvedEn = this.puzzle.answer.en;
+      const solvedEs = this.puzzle.answer.es;
       this.earned.push(badge);
-      speakEnglish(this.puzzle.answer.en, { mode: 'event', role: 'event' });
-      awardStationReward(this.ctx, (p) => {
+      const newGear = awardStationReward(this.ctx, (p) => {
         p.words.solved += 1;
         if (!p.words.badges.includes(badge)) p.words.badges.push(badge);
       });
       this.index += 1;
       if (this.index >= WORD_ROUND_LENGTH) {
         this.done = true;
+        if (newGear.length === 0) {
+          speakEnglish(solvedEn, { mode: 'event', role: 'event' });
+        }
         finishStationRound(this.ctx);
+        this.renderHud();
       } else {
-        this.startPuzzle();
-        this.message = `🎉 ¡Genial! Siguiente palabra.`;
+        this.startPuzzle(`🎉 ¡Genial! «${solvedEn}» = ${solvedEs}. Siguiente palabra.`, solvedEn);
       }
+      return;
     } else {
       this.mistakes += 1;
       playSfx('oops');
       const fb = wordMistake(attempt || '?', this.rng);
-      const advice = diagnoseWordMistake(this.puzzle, attempt, 'es');
+      const advice = diagnoseWordMistake(this.puzzle, attempt, 'en');
       this.message = fb.es;
       speakEnglish(this.mistakes >= 2 ? advice.hint : fb.en, { mode: 'event', role: 'event' });
     }
@@ -277,7 +303,7 @@ export class WordsStation3D implements WorldGameStation {
         endCard: {
           title: '🦉 ¡Taller de palabras completo!',
           art: h('p', { class: 'big-emoji' }, this.earned.join(' ')),
-          body: `¡Escribiste ${WORD_ROUND_LENGTH} palabras mágicas!`,
+          body: `¡Escribiste ${WORD_ROUND_LENGTH} palabras en inglés!`,
           againLabel: 'Más palabras',
           againVoice: 'More words',
           onAgain: () => {
@@ -294,7 +320,8 @@ export class WordsStation3D implements WorldGameStation {
     }
 
     const attempt = selectedWord(this.puzzle, this.selectedIds).toUpperCase();
-    const len = wordLetterCount(this.puzzle, 'es');
+    const len = wordLetterCount(this.puzzle, 'en');
+    const isFull = this.selectedIds.length >= len;
     renderStationHud(ctx.hudRoot, {
       title: '🔤 Torre del Búho',
       noun: 'Palabra',
@@ -307,18 +334,36 @@ export class WordsStation3D implements WorldGameStation {
         name: 'Berta el búho',
         englishName: 'Berta the owl',
         text: `${this.puzzle.emoji} ${wordClue(this.puzzle, 'es')}`,
-        englishText: wordClue(this.puzzle, 'en'),
-        extra: h('p', { class: 'st-hud__chip' }, `${attempt.padEnd(len, '_').split('').join(' ')} (${this.puzzle.answer.en})`),
+        englishText: `${this.puzzle.answer.en}. ${wordClue(this.puzzle, 'en')}`,
+        extra: h('p', { class: 'st-hud__chip' }, `${this.formatAttemptDisplay(attempt)} · 🇪🇸 ${this.puzzle.answer.es}`),
       },
       message: this.message,
       actions: [
+        Button('🔊 Escuchar', {
+          variant: 'secondary',
+          focusKey: 'words-listen',
+          ariaLabel: 'Escuchar la palabra en inglés',
+          onClick: (e) => speakEnglish(this.puzzle.answer.en, { anchor: e.currentTarget as HTMLElement, mode: 'click' }),
+        }),
         ...this.puzzle.tiles.map((t) => Button(t.letter.toUpperCase(), {
           variant: 'ghost',
-          disabled: this.selectedIds.includes(t.id),
+          focusKey: `words-tile-${t.id}`,
+          disabled: isFull || this.selectedIds.includes(t.id),
           onClick: () => this.pickTile(t.id),
         })),
-        Button('⌫ Borrar', { variant: 'ghost', onClick: () => this.backspace() }),
-        Button('✨ Comprobar', { variant: 'primary', large: true, onClick: () => this.check() }),
+        Button('⌫ Borrar', {
+          variant: 'ghost',
+          focusKey: 'words-backspace',
+          disabled: this.selectedIds.length === 0,
+          onClick: () => this.backspace(),
+        }),
+        Button('✨ Comprobar', {
+          variant: 'primary',
+          large: true,
+          focusKey: 'words-check',
+          disabled: !isFull,
+          onClick: () => this.check(),
+        }),
       ],
       onExit: () => ctx.exitStation(),
     });
@@ -326,6 +371,9 @@ export class WordsStation3D implements WorldGameStation {
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (!this.active || this.done) return null;
+    if (this.pictureSprite && raycaster.intersectObject(this.pictureSprite, false).length > 0) {
+      return `🔊 Escuchar (${this.puzzle.answer.es})`;
+    }
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return null;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');
@@ -335,6 +383,11 @@ export class WordsStation3D implements WorldGameStation {
 
   onPointerClick(raycaster: THREE.Raycaster): boolean {
     if (!this.active || this.done) return false;
+    if (this.pictureSprite && raycaster.intersectObject(this.pictureSprite, false).length > 0) {
+      playSfx('pop');
+      speakEnglish(this.puzzle.answer.en, { mode: 'click' });
+      return true;
+    }
     const hits = raycaster.intersectObjects([...this.tileMeshes.values()], true);
     if (hits.length === 0) return false;
     const tileId = pickUserData<number>(hits[0].object, 'tileId');
@@ -346,8 +399,16 @@ export class WordsStation3D implements WorldGameStation {
   onKeyDown(e: KeyboardEvent): boolean {
     if (!this.active || this.done) return false;
     if (e.key === 'Backspace') { this.backspace(); return true; }
-    if (e.key === 'Enter') { this.check(); return true; }
-    if (e.key.length === 1) {
+    if (e.key === 'Enter') {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.defaultPrevented || target?.closest('button, a, [role="button"]')) return false;
+      if (this.selectedIds.length === wordLetterCount(this.puzzle, 'en')) {
+        this.check();
+        return true;
+      }
+      return false;
+    }
+    if (e.key.length === 1 && /^[a-zA-Z]$/.test(e.key)) {
       const ch = e.key.toLowerCase();
       const avail = this.puzzle.tiles.find((t) => !this.selectedIds.includes(t.id) && t.letter.toLowerCase() === ch);
       if (avail) {

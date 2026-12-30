@@ -626,4 +626,78 @@ describe('voice & speech bubble', () => {
       delete (window as unknown as Record<string, unknown>).speechSynthesis;
     }
   });
+
+  it('invokes onDone after speech finishes, immediately when muted, and cancels cleanly on stopSpeech', () => {
+    const utterances: { onend: (() => void) | null; onerror: (() => void) | null }[] = [];
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(t: string) { this.text = t; }
+    }
+    const synth = {
+      speaking: false,
+      pending: false,
+      speak: vi.fn((u: MockUtterance) => { utterances.push(u); }),
+      cancel: vi.fn(),
+      getVoices: () => [],
+    };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    try {
+      const done1 = vi.fn();
+      speakEnglish('Listen and repeat!', { mode: 'event', role: 'event', onDone: done1 });
+      expect(done1).not.toHaveBeenCalled();
+      utterances[0].onend?.();
+      utterances[0].onend?.();
+      expect(done1).toHaveBeenCalledTimes(1);
+      expect(done1).toHaveBeenCalledWith('end');
+
+      // Cancelled via stopSpeech suppresses stale onDone
+      const done2 = vi.fn();
+      speakEnglish('Play it backwards!', { mode: 'event', role: 'event', onDone: done2 });
+      stopSpeech();
+      utterances[1].onend?.();
+      vi.advanceTimersByTime(15_000);
+      expect(done2).not.toHaveBeenCalled();
+
+      // Preemption by new speech notifies the waiting caller with 'preempted' so UI unlocks
+      const donePreempted = vi.fn();
+      const doneNext = vi.fn();
+      speakEnglish('First melody prompt', { mode: 'event', role: 'event', onDone: donePreempted });
+      speakEnglish('Interrupting prompt', { mode: 'click', role: 'explicit', onDone: doneNext });
+      expect(donePreempted).toHaveBeenCalledTimes(1);
+      expect(donePreempted).toHaveBeenCalledWith('preempted');
+      utterances[utterances.length - 1].onerror?.();
+      expect(doneNext).toHaveBeenCalledTimes(1);
+      expect(doneNext).toHaveBeenCalledWith('error');
+
+      // Hung utterance without onend/onerror resolves with 'timeout' even if cancel() synchronously fires onerror
+      const doneTimeout = vi.fn();
+      synth.cancel.mockClear();
+      speakEnglish('Hung utterance', { mode: 'event', role: 'event', onDone: doneTimeout });
+      const hungUtterance = utterances[utterances.length - 1];
+      synth.cancel.mockImplementationOnce(() => {
+        hungUtterance.onerror?.();
+      });
+      vi.advanceTimersByTime(15_000);
+      expect(doneTimeout).toHaveBeenCalledTimes(1);
+      expect(doneTimeout).toHaveBeenCalledWith('timeout');
+      expect(synth.cancel).toHaveBeenCalled();
+
+      // Muted fires onDone immediately with 'skipped'
+      updateProgress((p) => { p.settings.sound = false; });
+      const done3 = vi.fn();
+      speakEnglish('Listen now!', { mode: 'event', role: 'event', onDone: done3 });
+      expect(done3).toHaveBeenCalledTimes(1);
+      expect(done3).toHaveBeenCalledWith('skipped');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).speechSynthesis;
+    }
+  });
 });

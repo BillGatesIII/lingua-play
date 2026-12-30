@@ -5,8 +5,10 @@ import {
   dragHourHand,
   dragMinuteHand,
   generateTrain,
+  pickClockHand,
   pickStartClock,
   pointerToClockAngle,
+  sameTime,
   stepClock,
   timeText,
   trainSpeech,
@@ -32,6 +34,10 @@ import {
   type StationContext,
   type WorldGameStation,
 } from './stationBase';
+
+const CLOCK_FACE_RADIUS = 1.9;
+const HOUR_HAND_LEN = 0.96;
+const MINUTE_HAND_LEN = 1.44;
 
 export class TrainStation3D implements WorldGameStation {
   readonly id = 'station' as const;
@@ -60,7 +66,14 @@ export class TrainStation3D implements WorldGameStation {
   private readonly banner: THREE.Sprite;
   private readonly hourHand = new THREE.Group();
   private readonly minuteHand = new THREE.Group();
+  private readonly hourKnob: THREE.Mesh;
+  private readonly minuteKnob: THREE.Mesh;
   private dragHand: 'hour' | 'minute' | null = null;
+  private readonly clockWorldPlane = new THREE.Plane();
+  private readonly tmpClockPos = new THREE.Vector3();
+  private readonly tmpClockNormal = new THREE.Vector3();
+  private readonly tmpClockQuat = new THREE.Quaternion();
+  private readonly tmpPlaneHit = new THREE.Vector3();
   private readonly travellerGroup = new THREE.Group();
   private travellerBadge: THREE.Sprite | null = null;
   private animTime = 0;
@@ -109,7 +122,7 @@ export class TrainStation3D implements WorldGameStation {
     this.group.add(clockBody);
 
     this.clockFacePlane = new THREE.Mesh(
-      new THREE.CircleGeometry(1.9, 28),
+      new THREE.CircleGeometry(CLOCK_FACE_RADIUS, 28),
       new THREE.MeshBasicMaterial({
         map: this.createClockFaceTexture(),
       }),
@@ -117,25 +130,30 @@ export class TrainStation3D implements WorldGameStation {
     this.clockFacePlane.position.set(0, 2.95, -0.07);
     this.group.add(this.clockFacePlane);
 
-    // Hour hand (short, coral-red)
-    this.hourHand.position.set(0, 2.95, 0.02);
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.02, 0.1), toonMat(0xff6b6b));
-    hBar.position.y = 0.44;
-    addInkOutline(hBar, 1.1);
-    hBar.userData.hand = 'hour';
-    this.hourHand.add(hBar);
-    this.group.add(this.hourHand);
-
-    // Minute hand (long, dark ink)
-    this.minuteHand.position.set(0, 2.95, 0.08);
-    const mBar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 0.1), toonMat(INK_COLOR));
-    mBar.position.y = 0.65;
-    mBar.userData.hand = 'minute';
-    this.minuteHand.add(mBar);
+    // Minute hand (long, dark ink + sun-yellow grab knob) sits behind the shorter hour hand
+    this.minuteHand.position.set(0, 2.95, 0.11);
+    const mBar = new THREE.Mesh(new THREE.BoxGeometry(0.13, MINUTE_HAND_LEN, 0.08), toonMat(INK_COLOR));
+    mBar.position.y = MINUTE_HAND_LEN * 0.45;
+    addInkOutline(mBar, 1.08);
+    this.minuteKnob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), toonMat(0xffd23f));
+    this.minuteKnob.position.set(0, MINUTE_HAND_LEN, 0.06);
+    addInkOutline(this.minuteKnob, 1.16);
+    this.minuteHand.add(mBar, this.minuteKnob);
     this.group.add(this.minuteHand);
 
+    // Hour hand (short, coral-red + coral grab knob) sits cleanly in front so 12:00 overlap is easy to grab
+    this.hourHand.position.set(0, 2.95, 0.21);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.19, HOUR_HAND_LEN, 0.09), toonMat(0xff6b6b));
+    hBar.position.y = HOUR_HAND_LEN * 0.45;
+    addInkOutline(hBar, 1.1);
+    this.hourKnob = new THREE.Mesh(new THREE.SphereGeometry(0.185, 12, 10), toonMat(0xff6b6b));
+    this.hourKnob.position.set(0, HOUR_HAND_LEN, 0.06);
+    addInkOutline(this.hourKnob, 1.16);
+    this.hourHand.add(hBar, this.hourKnob);
+    this.group.add(this.hourHand);
+
     const pin = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), toonMat(0xffd23f));
-    pin.position.set(0, 2.95, 0.14);
+    pin.position.set(0, 2.95, 0.29);
     this.group.add(pin);
 
     // Traveller on platform
@@ -210,6 +228,7 @@ export class TrainStation3D implements WorldGameStation {
     this.active = false;
     this.banner.visible = true;
     this.dragHand = null;
+    this.syncDragHighlight();
     this.ctx?.onTrainResume?.();
     this.ctx = null;
   }
@@ -218,6 +237,8 @@ export class TrainStation3D implements WorldGameStation {
     this.challenge = generateTrain(this.rng, this.index, this.shiftDestinations[this.index]);
     this.traveller = pick(this.rng, TRAVELLERS);
     this.clock = pickStartClock(this.challenge);
+    this.dragHand = null;
+    this.syncDragHighlight();
     this.mistakes = 0;
     this.message = null;
     this.syncHands();
@@ -264,6 +285,8 @@ export class TrainStation3D implements WorldGameStation {
       this.index += 1;
       if (this.index >= TRAINS_PER_ROUND) {
         this.done = true;
+        this.dragHand = null;
+        this.syncDragHighlight();
         finishStationRound(this.ctx);
       } else {
         this.startTrain();
@@ -279,55 +302,84 @@ export class TrainStation3D implements WorldGameStation {
     this.renderHud();
   }
 
-  private clockAngleFromRay(raycaster: THREE.Raycaster): number | null {
-    const hits = raycaster.intersectObject(this.clockFacePlane, false);
-    if (hits.length === 0) return null;
-    const local = this.clockFacePlane.worldToLocal(hits[0].point.clone());
-    return pointerToClockAngle(local.x, -local.y);
+  private syncDragHighlight(): void {
+    this.hourKnob.scale.setScalar(this.dragHand === 'hour' ? 1.32 : 1);
+    this.minuteKnob.scale.setScalar(this.dragHand === 'minute' ? 1.32 : 1);
   }
 
-  onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end'): boolean {
+  /** Intersects the infinite clock-face plane so dragging keeps tracking smoothly even outside the rim. */
+  private clockLocalFromRay(raycaster: THREE.Raycaster): THREE.Vector3 | null {
+    this.clockFacePlane.updateWorldMatrix(true, false);
+    this.clockFacePlane.getWorldPosition(this.tmpClockPos);
+    this.clockFacePlane.getWorldQuaternion(this.tmpClockQuat);
+    this.tmpClockNormal.set(0, 0, 1).applyQuaternion(this.tmpClockQuat).normalize();
+    this.clockWorldPlane.setFromNormalAndCoplanarPoint(this.tmpClockNormal, this.tmpClockPos);
+    if (!raycaster.ray.intersectPlane(this.clockWorldPlane, this.tmpPlaneHit)) return null;
+    return this.clockFacePlane.worldToLocal(this.tmpPlaneHit.clone());
+  }
+
+  onPointerDrag(raycaster: THREE.Raycaster, phase: 'start' | 'move' | 'end' | 'cancel'): boolean {
     if (!this.active || this.done) return false;
-    if (phase === 'end') {
+    if (phase === 'end' || phase === 'cancel') {
       const wasDragging = this.dragHand !== null;
       this.dragHand = null;
+      this.syncDragHighlight();
       return wasDragging;
     }
     if (phase === 'start') {
-      const handHits = raycaster.intersectObjects([this.hourHand, this.minuteHand], true);
-      if (handHits.length > 0) {
-        this.dragHand = handHits[0].object.userData.hand === 'hour' ? 'hour' : 'minute';
-        return true;
-      }
-      const faceHits = raycaster.intersectObject(this.clockFacePlane, false);
-      if (faceHits.length > 0) {
-        this.dragHand = 'minute';
-        const ang = this.clockAngleFromRay(raycaster);
-        if (ang !== null) {
-          this.clock = dragMinuteHand(this.clock, ang);
+      const local = this.clockLocalFromRay(raycaster);
+      if (!local) return false;
+      const distFromCenter = Math.hypot(local.x, local.y);
+      // Ignore taps right on the center pin; allow generous margin past outer rim for iPad touches
+      if (distFromCenter < 0.18 || distFromCenter > CLOCK_FACE_RADIUS + 0.45) return false;
+
+      const picked = pickClockHand(local.x, -local.y, this.clock, HOUR_HAND_LEN, MINUTE_HAND_LEN);
+      this.dragHand = picked.hand;
+      this.syncDragHighlight();
+
+      // If tapping empty dial far from the hand, snap immediately; if grabbing near the hand, wait for drag motion
+      if (!picked.nearHand) {
+        const ang = pointerToClockAngle(local.x, -local.y);
+        const next = this.dragHand === 'hour'
+          ? dragHourHand(this.clock, ang)
+          : dragMinuteHand(this.clock, ang);
+        if (!sameTime(next, this.clock)) {
+          this.clock = next;
           this.syncHands();
           playSfx('tick');
+          this.message = null;
           this.renderHud();
         }
-        return true;
       }
-      return false;
+      return true;
     }
     if (!this.dragHand) return false;
-    const ang = this.clockAngleFromRay(raycaster);
-    if (ang === null) return true;
-    this.clock = this.dragHand === 'hour'
+    const local = this.clockLocalFromRay(raycaster);
+    if (!local || Math.hypot(local.x, local.y) < 0.18) return true;
+    const ang = pointerToClockAngle(local.x, -local.y);
+    const next = this.dragHand === 'hour'
       ? dragHourHand(this.clock, ang)
       : dragMinuteHand(this.clock, ang);
-    this.syncHands();
-    this.renderHud();
+    if (!sameTime(next, this.clock)) {
+      this.clock = next;
+      this.syncHands();
+      playSfx('tick');
+      this.message = null;
+      this.renderHud();
+    }
     return true;
   }
 
   onPointerMove(raycaster: THREE.Raycaster): string | null {
     if (!this.active || this.done) return null;
-    const hits = raycaster.intersectObjects([this.hourHand, this.minuteHand, this.clockFacePlane], true);
-    return hits.length > 0 ? '🕒 Arrastra las agujas del reloj' : null;
+    const local = this.clockLocalFromRay(raycaster);
+    if (!local) return null;
+    const dist = Math.hypot(local.x, local.y);
+    if (dist < 0.18 || dist > CLOCK_FACE_RADIUS + 0.45) return null;
+    const picked = pickClockHand(local.x, -local.y, this.clock, HOUR_HAND_LEN, MINUTE_HAND_LEN);
+    return picked.hand === 'hour'
+      ? '🔴 Arrastra la aguja roja (horas)'
+      : '🟡 Arrastra la aguja larga (minutos)';
   }
 
   private renderHud(): void {

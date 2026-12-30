@@ -80,7 +80,6 @@ export const mosaicPage: Page = (ctx) => {
     if (solved || closed || !selectedPieceId) return;
     rotation = nextRotation(rotation);
     playSfx('tick');
-    speakEnglish('Rotate!', { mode: 'click' });
     draw(focusTarget);
   }
 

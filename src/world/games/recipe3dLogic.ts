@@ -124,6 +124,40 @@ export function cutPortion(currentQuarters: BoardPortion): 2 | 1 {
   return 1;
 }
 
+/** True if at least one piece on the cutting board can still be cut smaller than ¼. */
+export function canCutBoard(pieces: readonly BoardPortion[]): boolean {
+  return pieces.some((p) => p > 1);
+}
+
+/**
+ * Slices every cuttable piece currently on the cutting board in half:
+ * `[4]` → `[2, 2]`, `[2, 2]` → `[1, 1, 1, 1]`, `[2]` → `[1, 1]`.
+ * Returns `null` when the board is empty or already cut down to quarters.
+ */
+export function cutBoardPieces(pieces: readonly BoardPortion[]): BoardPortion[] | null {
+  if (!canCutBoard(pieces)) return null;
+  const next: BoardPortion[] = [];
+  for (const p of pieces) {
+    if (p === 4) next.push(2, 2);
+    else if (p === 2) next.push(1, 1);
+    else next.push(1);
+  }
+  return next;
+}
+
+/** Compact label for the pieces sitting on the cutting board, e.g. `3 × ¼ 🍅` or `1 🍌`. */
+export function formatBoardBadgeEs(pieces: readonly BoardPortion[], emoji: string): string {
+  if (pieces.length === 0) return emoji;
+  const counts = new Map<BoardPortion, number>();
+  for (const size of pieces) {
+    counts.set(size, (counts.get(size) ?? 0) + 1);
+  }
+  const parts = Array.from(counts.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([size, count]) => (count === 1 ? quartersBadge(size) : `${count} × ${quartersBadge(size)}`));
+  return `${parts.join(' + ')} ${emoji}`;
+}
+
 /** Concise Spanish & natural spoken English phrasing for any ingredient quantity (in quarters). */
 export function ingredientAmountText(ing: Ingredient, quarters: number, lang: Lang): string {
   const f = getForms(ing);

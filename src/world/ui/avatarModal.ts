@@ -15,7 +15,44 @@ import {
 import { playSfx } from '../../shared/sfx';
 import { speakEnglish } from '../../shared/voice';
 import { Button } from '../../ui/components';
-import { h } from '../../ui/dom';
+import { h, svg } from '../../ui/dom';
+
+function makeSpinIcon(dir: 'left' | 'right'): SVGSVGElement {
+  const path = dir === 'left'
+    ? 'M9 7H4V2M4.5 7A8 8 0 1 1 5.1 16.2'
+    : 'M15 7h5V2M19.5 7a8 8 0 1 0-.6 9.2';
+  return svg('svg', {
+    class: 'wd-spin-icon',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2.6',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  }, svg('path', { d: path }));
+}
+
+function makeSpinButton(opts: {
+  dir: 'left' | 'right';
+  className: string;
+  ariaLabel: string;
+  focusKey?: string;
+  onClick: () => void;
+}): HTMLButtonElement {
+  const btn = h('button', {
+    type: 'button',
+    class: opts.className,
+    draggable: 'false',
+    'data-focus': opts.focusKey,
+    'aria-label': opts.ariaLabel,
+    onclick: () => opts.onClick(),
+  }, makeSpinIcon(opts.dir));
+  btn.addEventListener('dragstart', (e) => e.preventDefault());
+  btn.addEventListener('selectstart', (e) => e.preventDefault());
+  return btn;
+}
 
 const HAIR_LABELS: Record<HairStyle, string> = {
   short: 'Corto',
@@ -63,17 +100,19 @@ export function createAvatarDrawer(opts: AvatarModalOptions): AvatarDrawerElemen
   let tab: 'look' | 'gear' = 'look';
   let mobileCat: MobileCategory = 'piel';
   let lastLookCat: LookCategory = 'piel';
-  const shell = h('div', { class: 'world-drawer-shell' });
-  const wrap = h('aside', {
-    class: 'world-drawer',
+  const shell = h('div', {
+    class: 'world-drawer-shell',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-label': 'Vestidor de personaje',
   });
+  const wrap = h('aside', {
+    class: 'world-drawer',
+  });
 
-  const spinLeftBtn = Button('⟲', {
-    variant: 'secondary',
-    className: 'wd-spin-btn',
+  const spinLeftBtn = makeSpinButton({
+    dir: 'left',
+    className: 'btn btn--secondary wd-spin-btn',
     ariaLabel: 'Girar personaje izquierda',
     onClick: () => {
       playSfx('pop');
@@ -81,9 +120,9 @@ export function createAvatarDrawer(opts: AvatarModalOptions): AvatarDrawerElemen
     },
   });
 
-  const spinRightBtn = Button('⟳', {
-    variant: 'secondary',
-    className: 'wd-spin-btn',
+  const spinRightBtn = makeSpinButton({
+    dir: 'right',
+    className: 'btn btn--secondary wd-spin-btn',
     ariaLabel: 'Girar personaje derecha',
     onClick: () => {
       playSfx('pop');
@@ -127,28 +166,39 @@ export function createAvatarDrawer(opts: AvatarModalOptions): AvatarDrawerElemen
   };
 
   const spinStage = h('div', { class: 'wd-spin-stage', role: 'presentation' }, spinBar);
-  let dragging = false;
+  let activePointerId: number | null = null;
   let lastX = 0;
 
+  spinStage.addEventListener('selectstart', (e) => e.preventDefault());
   spinStage.addEventListener('pointerdown', (e) => {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
-    dragging = true;
+    if (activePointerId !== null) return;
+    e.preventDefault();
+    activePointerId = e.pointerId;
     lastX = e.clientX;
     spinStage.classList.add('wd-spin-stage--dragging');
-    spinStage.setPointerCapture(e.pointerId);
+    try {
+      spinStage.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* ignore */
+    }
   });
   spinStage.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
     const dx = e.clientX - lastX;
     lastX = e.clientX;
     if (dx !== 0) opts.onSpin(dx * 0.014);
   });
   const endDrag = (e: PointerEvent) => {
-    if (!dragging) return;
-    dragging = false;
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    activePointerId = null;
     spinStage.classList.remove('wd-spin-stage--dragging');
-    if (spinStage.hasPointerCapture(e.pointerId)) {
-      spinStage.releasePointerCapture(e.pointerId);
+    try {
+      if (spinStage.hasPointerCapture?.(e.pointerId)) {
+        spinStage.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {
+      /* ignore */
     }
   };
   spinStage.addEventListener('pointerup', endDrag);
@@ -315,8 +365,8 @@ export function createAvatarDrawer(opts: AvatarModalOptions): AvatarDrawerElemen
       h('div', { class: 'wd-head' },
         h('h2', {}, '🪞 Mi personaje'),
         h('div', { class: 'wd-head-btns' },
-          Button('⟲', { variant: 'ghost', className: 'btn--mini wd-head-spin', focusKey: 'wd-spin-l', ariaLabel: 'Girar izquierda', onClick: () => opts.onSpin(-0.65) }),
-          Button('⟳', { variant: 'ghost', className: 'btn--mini wd-head-spin', focusKey: 'wd-spin-r', ariaLabel: 'Girar derecha', onClick: () => opts.onSpin(0.65) }),
+          makeSpinButton({ dir: 'left', className: 'btn btn--ghost btn--mini wd-head-spin', focusKey: 'wd-spin-l', ariaLabel: 'Girar izquierda', onClick: () => { playSfx('pop'); opts.onSpin(-0.65); } }),
+          makeSpinButton({ dir: 'right', className: 'btn btn--ghost btn--mini wd-head-spin', focusKey: 'wd-spin-r', ariaLabel: 'Girar derecha', onClick: () => { playSfx('pop'); opts.onSpin(0.65); } }),
           Button('✖', { variant: 'ghost', className: 'btn--mini', focusKey: 'wd-close', ariaLabel: 'Cerrar vestidor', onClick: () => opts.onClose() }))),
       h('div', { class: 'wd-tabs' },
         Button('🎨 Aspecto', {

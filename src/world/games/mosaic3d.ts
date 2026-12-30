@@ -352,7 +352,6 @@ export class MosaicStation3D implements WorldGameStation {
     if (this.done || !this.selectedPieceId) return;
     this.rotation = nextRotation(this.rotation);
     playSfx('tick');
-    speakEnglish('Rotate!', { mode: 'click' });
     this.rebuildTray();
     this.rebuildGhost();
     this.renderHud();
@@ -484,16 +483,21 @@ export class MosaicStation3D implements WorldGameStation {
       actions: [
         ...this.puzzle.pieces.map((p) => Button(p.name.es, {
           variant: this.selectedPieceId === p.id ? 'primary' : 'ghost',
+          pressed: this.selectedPieceId === p.id,
+          focusKey: `mosaic-piece-${p.id}`,
           disabled: placedIds.has(p.id),
           onClick: () => this.selectTrayPiece(p.id),
         })),
-        Button('🔄 Girar (R)', {
+        Button(`🔄 Girar ${this.rotation * 90}° (R)`, {
           variant: 'secondary',
+          focusKey: 'mosaic-rotate',
+          ariaLabel: `Girar pieza seleccionada, ahora a ${this.rotation * 90} grados`,
           disabled: !this.selectedPieceId,
           onClick: () => this.rotateSelected(),
         }),
         Button('🧹 Limpiar', {
           variant: 'ghost',
+          focusKey: 'mosaic-clear',
           disabled: this.placements.length === 0,
           onClick: () => {
             this.placements = [];

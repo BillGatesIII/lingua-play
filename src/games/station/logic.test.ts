@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../shared/rng';
 import {
   DESTINATIONS, TRAVELLERS, angleToMinute, checkClock, dragHourHand, dragMinuteHand, generateTrain,
-  pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText, toDestinationEs, trainSpeech,
+  pickClockHand, pickStartClock, pointerToClockAngle, sameTime, stepClock, timeText, toDestinationEs, trainSpeech,
 } from './logic';
 
 describe('station logic', () => {
@@ -112,5 +112,42 @@ describe('station logic', () => {
     expect(dragHourHand({ hour: 12, minute: 0 }, 90)).toEqual({ hour: 3, minute: 0 });
     expect(dragHourHand({ hour: 3, minute: 30 }, 135)).toEqual({ hour: 4, minute: 30 });
     expect(dragHourHand({ hour: 4, minute: 0 }, 0)).toEqual({ hour: 12, minute: 0 });
+  });
+
+  it('picks the hour hand reliably on imprecise touch grabs and 12:00 overlap', () => {
+    const hourLen = 0.96;
+    const minLen = 1.44;
+
+    // Clock at 3:00: hour points right (+0.96, 0), minute points up (0, -1.44)
+    // Imprecise finger touch slightly below/beside the hour hand still grabs hour!
+    const nearHour = pickClockHand(0.75, 0.25, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(nearHour.hand).toBe('hour');
+    expect(nearHour.nearHand).toBe(true);
+
+    // Touch near minute tip grabs minute
+    const nearMin = pickClockHand(0.12, -1.35, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(nearMin.hand).toBe('minute');
+    expect(nearMin.nearHand).toBe(true);
+
+    // Clock at 12:00 (both hands point straight up): inner/hour tip grabs hour, outer tip grabs minute
+    expect(pickClockHand(0.05, -0.9, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('hour');
+    expect(pickClockHand(0.05, -0.5, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('hour');
+    expect(pickClockHand(0.05, -1.42, { hour: 12, minute: 0 }, hourLen, minLen).hand).toBe('minute');
+
+    // Clock at 3:15 (hands nearly overlapping right): outer minute shaft picks minute, inner hour tip picks hour
+    const shaft315 = pickClockHand(1.22, 0.02, { hour: 3, minute: 15 }, hourLen, minLen);
+    expect(shaft315.hand).toBe('minute');
+    expect(shaft315.nearHand).toBe(true);
+    const hourTip315 = pickClockHand(0.92, 0.14, { hour: 3, minute: 15 }, hourLen, minLen);
+    expect(hourTip315.hand).toBe('hour');
+    expect(hourTip315.nearHand).toBe(true);
+
+    // Empty dial tap far from both hands: outer ring around 5 o'clock picks minute, inner ring picks hour
+    const outerEmpty = pickClockHand(0.75, 1.3, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(outerEmpty.nearHand).toBe(false);
+    expect(outerEmpty.hand).toBe('minute');
+    const innerEmpty = pickClockHand(-0.5, 0.5, { hour: 3, minute: 0 }, hourLen, minLen);
+    expect(innerEmpty.nearHand).toBe(false);
+    expect(innerEmpty.hand).toBe('hour');
   });
 });
